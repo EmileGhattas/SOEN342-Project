@@ -16,6 +16,8 @@ import domain.Referral;
 import domain.ReferralPriority;
 import domain.ReferralStatus;
 import domain.ReferralType;
+import domain.Resource;
+import domain.ResourceType;
 import domain.TimeSlot;
 import domain.User;
 import domain.AppointmentStatus;
@@ -46,6 +48,7 @@ import persistence.ExternalPhysicianMapper;
 import persistence.MedicalServiceMapper;
 import persistence.PatientMapper;
 import persistence.ReferralMapper;
+import persistence.ResourceMapper;
 import persistence.SpecialtyMapper;
 import persistence.StaffMapper;
 import persistence.TimeSlotMapper;
@@ -97,10 +100,10 @@ public class Console {
         this.availabilityCsv = Objects.requireNonNull(availabilityCsv);
     }
 
+    // Ids are unique across staff and patients, so one login works for every role
     public void login(int id, String password) {
         currentUser = null;
-        // This PoC implements the staff-assisted booking path.
-        User user = staffCatalog.findStaff(id);
+        User user = findUser(id);
         if (user == null) throw new IllegalArgumentException("Invalid id or password.");
         user.login(id, password);
         currentUser = user;
@@ -119,17 +122,14 @@ public class Console {
         currentProfessional = null;
     }
 
-    // Bootstrap the first administrator; later setup requires a staff session.
+    // Anyone can create the first administrator; after that only administrative staff can add staff
     public AdministrativeStaff registerStaff(int id, String password, String firstName, String lastName) {
-        for (AuthorizedClinicStaff member : staffCatalog.getAll()) {
-            if (member instanceof AdministrativeStaff) {
-                requireStaff();
-                break;
-            }
+        if (hasAdministrator()) {
+            requireAdmin();
         }
         requireId(id);
-        if (staffCatalog.findStaff(id) != null) {
-            throw new IllegalArgumentException("A staff member already has that id.");
+        if (findUser(id) != null) {
+            throw new IllegalArgumentException("A user already has that id.");
         }
         requiredText(password, "Password");
         AdministrativeStaff staff = new AdministrativeStaff(id, password,
@@ -150,10 +150,10 @@ public class Console {
 
     public Patient registerPatient(int id, String password, String firstName, String lastName,
                                    LocalDate birthDate, String phone, Insurance insurance) {
-        requireStaff();
+        requireAdmin();
         requireId(id);
-        if (patientCatalog.findPatient(id) != null) {
-            throw new IllegalArgumentException("A patient already has that id.");
+        if (findUser(id) != null) {
+            throw new IllegalArgumentException("A user already has that id.");
         }
         if (birthDate == null) throw new IllegalArgumentException("Date of birth is required.");
         if (insurance != null) requiredText(insurance.getHealthInsuranceNum(), "Insurance number");
@@ -176,19 +176,37 @@ public class Console {
         return patient;
     }
 
-    public MedicalService registerService(String name, int duration, boolean requiresReferral) {
-        requireStaff();
+    // Seeded resources
+    public Resource registerResource(ResourceType type, String name) {
+        if (type == null) throw new IllegalArgumentException("Resource type is required.");
+        Resource resource = new Resource(type, requiredText(name, "Resource name"));
+        if (database != null) {
+            try {
+                database.begin();
+                new ResourceMapper(database).insert(resource);
+                database.commit();
+            } catch (SQLException e) {
+                throw saveFailed(e);
+            }
+        }
+        return resource;
+    }
+
+    // Seeded services
+    public MedicalService registerService(String name, int duration, boolean requiresReferral, Resource... resources) {
         name = requiredText(name, "Service name");
         if (serviceCatalog.findService(name) != null) {
             throw new IllegalArgumentException("A service already has that name.");
         }
         MedicalService service = new MedicalService(name, duration, requiresReferral);
+        for (Resource resource : resources) {
+            service.addResource(resource);
+        }
         serviceCatalog.add(service);
         if (database != null) {
             try {
                 database.begin();
                 new MedicalServiceMapper(database).insert(service);
-                log(currentUser, "Added service " + service.getName());
                 database.commit();
             } catch (SQLException e) {
                 throw saveFailed(e);
@@ -200,7 +218,7 @@ public class Console {
     // Record an existing external referral; this does not send or issue a referral.
     public Referral recordReferral(Patient patient, MedicalSpecialty specialty, ExternalPhysician physician,
                                    String reason, ReferralPriority priority, ReferralType type, boolean confirmed) {
-        requireStaff();
+        requireAdmin();
         if (patient == null || !patientCatalog.getAll().contains(patient)) {
             throw new IllegalArgumentException("Patient not found.");
         }
@@ -213,7 +231,7 @@ public class Console {
         requiredText(physician.getLicenseNumber(), "Referring physician licence");
         requiredText(physician.getName(), "Referring physician name");
         Referral referral = new Referral(requiredText(reason, "Clinical reason"), priority, type,
-                patient, specialty, physician);
+                patient, specialty, null, physician);
         if (confirmed) referral.setStatus(ReferralStatus.CONFIRMED);
         referralCatalog.add(referral);
         if (database != null) {
@@ -231,12 +249,12 @@ public class Console {
     }
 
     public List<MedicalService> getServices() {
-        requireStaff();
+        requireLogin();
         return serviceCatalog.getAll();
     }
 
     public MedicalSpecialty findSpecialty(String name) {
-        requireStaff();
+        requireLogin();
         MedicalSpecialty specialty = specialtyCatalog.findSpecialty(requiredText(name, "Specialty"));
         if (specialty == null) throw new IllegalArgumentException("Specialty not found: " + name);
         return specialty;
@@ -271,7 +289,7 @@ public class Console {
     }
 
     public List<TimeSlot> searchAvailability(String professional, MedicalSpecialty specialty, DateRange range) {
-        requireStaff();
+        requireLogin();
         if (range == null) throw new IllegalArgumentException("A date range is required.");
         List<TimeSlot> available = new ArrayList<>();
         for (HealthcareProfessional hcp : staffCatalog.findProfessionals(professional, specialty)) {
@@ -285,7 +303,11 @@ public class Console {
 
     public Appointment requestAppointment(Patient patient, HealthcareProfessional professional,
                                           TimeSlot slot, MedicalService service) {
-        requireStaff();
+        requireLogin();
+        // A patient can only request an appointment for themselves
+        if (currentUser instanceof Patient && patient != currentUser) {
+            throw new IllegalStateException("Patients can only request appointments for themselves.");
+        }
         Appointment appointment = book(patient, professional, slot, service);
         if (database != null) {
             try {
@@ -324,13 +346,19 @@ public class Console {
     }
 
     // Request Placement on Waitlist
+    // New entries get the default priority; administrative staff change it with changeWaitlistPriority
     public WaitlistEntry requestWaitlistPlacement(Patient patient, HealthcareProfessional professional,
-                                                  MedicalSpecialty specialty, DateRange dateRange, int priority) {
-        requireStaff();
+                                                  MedicalSpecialty specialty, DateRange dateRange) {
+        requireLogin();
+        // A patient can only place themselves on the waitlist
+        if (currentUser instanceof Patient && patient != currentUser) {
+            throw new IllegalStateException("Patients can only place themselves on the waitlist.");
+        }
         if (patient == null || !patientCatalog.getAll().contains(patient)) {
             throw new IllegalArgumentException("Patient not found.");
         }
-        WaitlistEntry entry = waitlistCatalog.createEntry(patient, professional, specialty, dateRange, priority);
+        WaitlistEntry entry = waitlistCatalog.createEntry(patient, professional, specialty, dateRange,
+                WaitlistEntry.DEFAULT_PRIORITY);
         if (database != null) {
             try {
                 database.begin();
@@ -346,7 +374,7 @@ public class Console {
 
     // Plain lookup; selectProfessional() would change Make Availability's state
     public HealthcareProfessional findProfessional(String licenseNumber) {
-        requireStaff();
+        requireLogin();
         HealthcareProfessional hcp = staffCatalog.findProfessionalByLicense(requiredText(licenseNumber, "License number"));
         if (hcp == null) throw new IllegalArgumentException("No healthcare professional with license number " + licenseNumber + ".");
         return hcp;
@@ -373,7 +401,7 @@ public class Console {
 
     // Offer Appointment: returns the entry so staff can phone the patient. Nothing changes yet
     public WaitlistEntry offerAppointment(WaitlistEntry entry, TimeSlot slot) {
-        requireAdministrativeStaff();
+        requireAdmin();
         requireEligible(entry, slot);
         log(currentUser, "Offered " + slot + " to waitlist entry " + entry.getId());
         return entry;
@@ -381,7 +409,7 @@ public class Console {
 
     // The patient accepted the offer on the phone: book and confirm the appointment
     public Appointment acceptOffer(WaitlistEntry entry, TimeSlot slot, MedicalService service) {
-        requireAdministrativeStaff();
+        requireAdmin();
         requireEligible(entry, slot);
         Appointment appointment = book(entry.getPatient(), slot.getProfessional(), slot, service);
         appointment.setStatus(AppointmentStatus.CONFIRMED);
@@ -402,14 +430,14 @@ public class Console {
     }
 
     public void removeFromWaitlist(WaitlistEntry entry) {
-        requireAdministrativeStaff();
+        requireAdmin();
         requireEntry(entry);
         entry.remove();
         saveEntry(entry, "Removed waitlist entry " + entry.getId());
     }
 
     public WaitlistEntry changeWaitlistPriority(WaitlistEntry entry, int newPriority) {
-        requireAdministrativeStaff();
+        requireAdmin();
         requireEntry(entry);
         entry.changePriority(newPriority);
         saveEntry(entry, "Changed priority of waitlist entry " + entry.getId() + " to " + newPriority);
@@ -443,7 +471,7 @@ public class Console {
 
     // Make availability step 1: Choose who's schedule to add to
     public HealthcareProfessional selectProfessional(String licenseNumber){
-        requireStaff();
+        requireAdmin();
         HealthcareProfessional hcp = staffCatalog.findProfessionalByLicense(requiredText(licenseNumber, "License number"));
         if (hcp == null) {
             throw new IllegalArgumentException("No healthcare professional with license number " + licenseNumber + ".");
@@ -454,7 +482,7 @@ public class Console {
 
     // Make availability step 2: return time slots created
     public List<TimeSlot> makeAvailability(DateRange dateRange, RecurrencePattern pattern, LocalTime startTime, LocalTime endTime, Duration slotLength) {
-        requireStaff();
+        requireAdmin();
         if (currentProfessional == null) {
             throw new IllegalStateException("Select a healthcare professional first");
         }
@@ -475,21 +503,47 @@ public class Console {
         return created;
     }
 
-    private AdministrativeStaff requireAdministrativeStaff() {
-        if (!(currentUser instanceof AdministrativeStaff)) {
-            throw new IllegalStateException("Log in as administrative staff first.");
+    // Use cases open to every role
+    private void requireLogin() {
+        if (currentUser == null) {
+            throw new IllegalStateException("Log in first.");
         }
-        return (AdministrativeStaff) currentUser;
     }
 
-    private AuthorizedClinicStaff requireStaff() {
+    // Use cases of the Authorized Clinic Staff actor
+    private void requireStaff() {
         if (!(currentUser instanceof AuthorizedClinicStaff)) {
             throw new IllegalStateException("Log in as clinic staff first.");
         }
-        return (AuthorizedClinicStaff) currentUser;
+    }
+
+    // Use cases of the Administrative Staff actor
+    private void requireAdmin() {
+        if (!(currentUser instanceof AdministrativeStaff)) {
+            throw new IllegalStateException("Log in as administrative staff first.");
+        }
+    }
+
+    // The staff member or patient with that id, or null
+    private User findUser(int id) {
+        User user = staffCatalog.findStaff(id);
+        if (user == null) {
+            user = patientCatalog.findPatient(id);
+        }
+        return user;
+    }
+
+    public boolean hasAdministrator() {
+        for (AuthorizedClinicStaff member : staffCatalog.getAll()) {
+            if (member instanceof AdministrativeStaff) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public int importAvailabilities(Path source) throws IOException {
+        requireAdmin();
         try {
             return availabilityCsv.importAvailabilities(source);
         } finally {
@@ -555,6 +609,7 @@ public class Console {
     }
 
     public int exportAvailabilities(Path target) throws IOException {
+        requireAdmin();
         return availabilityCsv.exportAvailabilities(target);
     }
 }

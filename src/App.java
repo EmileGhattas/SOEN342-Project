@@ -50,14 +50,14 @@ public class App {
         // Everything saved before is loaded back into the catalogs
         load(database, staffCatalog, specialtyCatalog, patientCatalog, serviceCatalog, referralCatalog, appointmentCatalog, waitlistCatalog);
 
-        AvailabilityCsv availabilityCsv = new AvailabilityCsv(staffCatalog, specialtyCatalog, "changeit");
+        AvailabilityCsv availabilityCsv = new AvailabilityCsv(staffCatalog, patientCatalog, specialtyCatalog, "changeit");
         Console console = new Console(patientCatalog, staffCatalog, specialtyCatalog,
                 serviceCatalog, referralCatalog, appointmentCatalog, availabilityCsv, waitlistCatalog, database);
 
         // An empty database gets sample records
         if (staffCatalog.getAll().isEmpty()) {
             SampleData.load(console);
-            System.out.println("Sample data loaded. Log in with staff id 1, password admin.");
+            System.out.println("Sample data loaded. Log in as admin 1/admin, professional 2/changeit or patient 100/pw.");
         }
         new CommandLine(console).run();
         database.close();

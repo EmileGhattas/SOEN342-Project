@@ -16,7 +16,7 @@ public class BookingControllerTest {
         ReferralCatalog referrals = new ReferralCatalog();
         AppointmentCatalog appointments = new AppointmentCatalog();
         Console console = new Console(patients, staff, specialties, services, referrals, appointments,
-                new AvailabilityCsv(staff, specialties, "pw"));
+                new AvailabilityCsv(staff, patients, specialties, "pw"));
         MedicalSpecialty cardio = new MedicalSpecialty("Cardiology");
         MedicalSpecialty derm = new MedicalSpecialty("Dermatology");
         HealthcareProfessional alice = new HealthcareProfessional(1, "pw", "Alice", "Doctor", "Dr.", "LIC1", cardio);
@@ -74,7 +74,7 @@ public class BookingControllerTest {
         check(!console.searchAvailability("Alice", null, range).contains(first), "Booked slot disappears from search");
         rejects(() -> console.requestAppointment(insured, alice, first, visit));
         Referral ref = new Referral("Consultation", ReferralPriority.ROUTINE, ReferralType.SPECIALIST,
-                patient, cardio, alice);
+                patient, cardio, null, alice);
         ref.setStatus(ReferralStatus.CONFIRMED);
         referrals.add(ref);
         check(console.requestAppointment(patient, alice, last, specialist).getReferral() == ref,

@@ -144,7 +144,7 @@ public class BookingCliTest {
         final ReferralCatalog referrals = new ReferralCatalog();
         final AppointmentCatalog appointments = new AppointmentCatalog();
         final Console console = new Console(patients, staff, specialties, services, referrals, appointments,
-                new AvailabilityCsv(staff, specialties, "pw"));
+                new AvailabilityCsv(staff, patients, specialties, "pw"));
         TimeSlot slot;
 
         static Fixture ready() {

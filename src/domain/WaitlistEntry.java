@@ -4,6 +4,9 @@ import java.time.LocalDate;
 
 // A patient waiting for an opening with a professional, in a specialty, and/or within a date range
 public class WaitlistEntry {
+    // Priority of a new request, until administrative staff change it (1 is the highest)
+    public static final int DEFAULT_PRIORITY = 3;
+
     private int id;
     private Patient patient;
     private HealthcareProfessional professional; // may be null

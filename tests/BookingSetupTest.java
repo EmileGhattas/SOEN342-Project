@@ -18,7 +18,7 @@ public class BookingSetupTest {
         ReferralCatalog referrals = new ReferralCatalog();
         AppointmentCatalog appointments = new AppointmentCatalog();
         Console console = new Console(patients, staff, specialties, services, referrals, appointments,
-                new AvailabilityCsv(staff, specialties, "pw"));
+                new AvailabilityCsv(staff, patients, specialties, "pw"));
         check(staff.getAll().isEmpty() && patients.getAll().isEmpty() && services.getAll().isEmpty(),
                 "Setup starts empty");
         rejects(() -> console.registerStaff(0, "pw", "Test", "Staff"));

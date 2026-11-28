@@ -16,7 +16,7 @@ public class WaitlistTest {
         ServiceCatalog services = new ServiceCatalog();
         WaitlistCatalog waitlist = new WaitlistCatalog();
         Console console = new Console(patients, staff, specialties, services, new ReferralCatalog(),
-                new AppointmentCatalog(), new AvailabilityCsv(staff, specialties, "pw"), waitlist, null);
+                new AppointmentCatalog(), new AvailabilityCsv(staff, patients, specialties, "pw"), waitlist, null);
 
         MedicalSpecialty cardio = new MedicalSpecialty("Cardiology");
         specialties.add(cardio);
@@ -37,22 +37,29 @@ public class WaitlistTest {
         TimeSlot aLater = alice.getSchedule().addTimeSlot(day.plusDays(3), LocalTime.of(9, 0), LocalTime.of(9, 30));
 
         // Must be logged in
-        rejects(() -> console.requestWaitlistPlacement(ana, alice, null, null, 1));
+        rejects(() -> console.requestWaitlistPlacement(ana, alice, null, null));
 
-        // A healthcare professional may place patients but not offer, accept, remove or change priority
-        console.login(1, "pw");
-        WaitlistEntry low = console.requestWaitlistPlacement(cleo, null, cardio, null, 2);
-        rejects(() -> console.offerAppointment(low, a9));
-        rejects(() -> console.changeWaitlistPriority(low, 1));
+        // Request Placement on Waitlist: a patient places themselves, with the default priority
+        console.login(12, "pw");
+        WaitlistEntry low = console.requestWaitlistPlacement(cleo, null, cardio, null);
+        check(low.getPriority() == WaitlistEntry.DEFAULT_PRIORITY, "New entry gets the default priority");
+        rejects(() -> console.requestWaitlistPlacement(ana, alice, null, null));         // not themselves
+        rejects(() -> console.requestWaitlistPlacement(cleo, null, null, null));          // no criteria
+        rejects(() -> console.requestWaitlistPlacement(cleo, null, new MedicalSpecialty("cardiology"), null)); // duplicate
+        rejects(() -> console.offerAppointment(low, a9));                                // patients cannot offer
         console.logout();
-        console.login(3, "pw");
 
-        // Request Placement on Waitlist
-        rejects(() -> console.requestWaitlistPlacement(ana, null, null, null, 1));      // no criteria
-        rejects(() -> console.requestWaitlistPlacement(ana, alice, null, null, 0));     // priority < 1
-        rejects(() -> console.requestWaitlistPlacement(cleo, null, new MedicalSpecialty("cardiology"), null, 3)); // duplicate
-        WaitlistEntry high = console.requestWaitlistPlacement(ben, alice, null, new DateRange(day, day), 1);
-        WaitlistEntry otherDoc = console.requestWaitlistPlacement(ana, bob, null, null, 1);
+        // A healthcare professional cannot offer, remove or change priority
+        console.login(1, "pw");
+        rejects(() -> console.changeWaitlistPriority(low, 1));
+        rejects(() -> console.removeFromWaitlist(low));
+        console.logout();
+
+        // Administrative staff can place a patient on the patient's behalf (phone request)
+        console.login(3, "pw");
+        WaitlistEntry high = console.requestWaitlistPlacement(ben, alice, null, new DateRange(day, day));
+        WaitlistEntry otherDoc = console.requestWaitlistPlacement(ana, bob, null, null);
+        console.changeWaitlistPriority(high, 1);
         check(low.getStatus() == WaitlistStatus.WAITING && low.getRequestedAt().equals(LocalDate.now()),
                 "New entry is Waiting and requested today");
         check(cleo.getWaitlistEntries().contains(low), "Entry is linked to its patient");
@@ -64,7 +71,7 @@ public class WaitlistTest {
         check(console.identifyEligibleWaitlistedPatients(aLater).equals(List.of(low)),
                 "An entry's date range is respected");
 
-        // Change Waitlist Priority: equal priority, then earliest request first
+        // Change Waitlist Patient Priority: equal priority, then earliest request first
         console.changeWaitlistPriority(low, 1);
         check(console.identifyEligibleWaitlistedPatients(a9).get(0) == low, "Equal priority: earlier request first");
         rejects(() -> console.changeWaitlistPriority(low, 0));

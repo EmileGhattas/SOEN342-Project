@@ -2,7 +2,7 @@ package ui;
 
 import application.Console;
 import domain.Appointment;
-import domain.AuthorizedClinicStaff;
+import domain.AdministrativeStaff;
 import domain.DateRange;
 import domain.ExternalPhysician;
 import domain.Insurance;
@@ -16,6 +16,7 @@ import domain.ReferralPriority;
 import domain.ReferralType;
 import domain.TimeSlot;
 import domain.HealthcareProfessional;
+import domain.User;
 import domain.RecurrencePattern;
 import domain.WaitlistEntry;
 import java.time.DayOfWeek;
@@ -51,48 +52,13 @@ public class CommandLine {
         while (true) {
             try {
                 out.println();
-                out.println("Staff: " + (console.getCurrentUser() == null ? "not logged in" : console.getCurrentUser()));
-                out.println("1. Import availabilities from CSV");
-                out.println("2. Export availabilities to CSV");
-                out.println("3. Setup booking records");
-                out.println("4. Staff login");
-                out.println("5. Search availability");
-                out.println("6. Book appointment");
-                out.println("7. Make availability");
-                out.println("8. Log out");
-                out.println("9. Waitlist");
-                out.println("0. Quit");
-                String choice = read("Choice: ");
-                if (choice.equals("0")) return;
-                if (choice.equals("1")) {
-                    Path source = Path.of(read("CSV file to import: "));
-                    if (!Files.exists(source) && Files.exists(Path.of("data").resolve(source))) {
-                        source = Path.of("data").resolve(source);
-                    }
-                    out.println(console.importAvailabilities(source) + " time slot(s) imported.");
-                } else if (choice.equals("2")) {
-                    Path target = Path.of(read("CSV file to write: "));
-                    out.println(console.exportAvailabilities(target) + " time slot(s) exported.");
-                } else if (choice.equals("3")) {
-                    setup();
-                } else if (choice.equals("4")) {
-                    int id = readInt("Staff id: ");
-                    console.login(id, readPassword("Password: "));
-                    out.println("Logged in as " + console.getCurrentUser() + ".");
-                } else if (choice.equals("5")) {
-                    searchSlots();
-                } else if (choice.equals("6")) {
-                    bookAppointment();
-                } else if (choice.equals("7")){
-                    makeAvailability();
-                } else if (choice.equals("8")) {
-                    console.logout();
-                    out.println("Logged out.");
-                } else if (choice.equals("9")) {
-                    waitlist();
-                } else {
-                    out.println("Unknown choice, enter a number from 0 to 9.");
-                }
+                boolean keepGoing;
+                User user = console.getCurrentUser();
+                if (user == null) keepGoing = loginMenu();
+                else if (user instanceof Patient) keepGoing = patientMenu();
+                else if (user instanceof AdministrativeStaff) keepGoing = adminMenu();
+                else keepGoing = professionalMenu();
+                if (!keepGoing) return;
             } catch (NoSuchElementException e) {
                 out.println("Input closed.");
                 return;
@@ -110,38 +76,130 @@ public class CommandLine {
         }
     }
 
-    private void setup() {
-        while (true) {
-            out.println();
-            out.println("1. Add administrative staff (create the first account here)");
-            out.println("2. Register patient");
-            out.println("3. Add medical service");
-            out.println("4. Record an external referral");
-            out.println("0. Back");
-            String choice = read("Setup choice: ");
-            if (choice.equals("0")) return;
-            if (choice.equals("1")) {
-                int id = readInt("Staff id: ");
-                String first = read("First name: ");
-                String last = read("Last name: ");
-                console.registerStaff(id, readPassword("Password: "), first, last);
-                out.println("Staff account created. Use Staff login with id " + id + ".");
-            } else if (choice.equals("2")) {
-                requireStaff();
-                registerPatient();
-            } else if (choice.equals("3")) {
-                requireStaff();
-                String name = read("Service name: ");
-                int duration = readInt("Duration in minutes: ");
-                console.registerService(name, duration, yes("Referral required? (y/n): "));
-                out.println("Medical service added.");
-            } else if (choice.equals("4")) {
-                requireStaff();
-                recordReferral();
-            } else {
-                out.println("Unknown setup choice.");
-            }
+    // Each menu returns false when the user quits
+    private boolean loginMenu() {
+        out.println("Not logged in");
+        out.println("1. Log in");
+        out.println("0. Quit");
+        String choice = read("Choice: ");
+        if (choice.equals("0")) return false;
+        if (choice.equals("1")) {
+            int id = readInt("User id: ");
+            console.login(id, readPassword("Password: "));
+            out.println("Logged in as " + console.getCurrentUser() + ".");
+        } else {
+            out.println("Unknown choice.");
         }
+        return true;
+    }
+
+    private boolean patientMenu() {
+        out.println("Patient: " + console.getCurrentUser());
+        out.println("1. Search availability");
+        out.println("2. Request appointment");
+        out.println("3. Confirm appointment (todo)");
+        out.println("4. Reschedule appointment (todo)");
+        out.println("5. Cancel appointment (todo)");
+        out.println("6. Request placement on waitlist");
+        out.println("L. Log out");
+        out.println("0. Quit");
+        String choice = read("Choice: ");
+        if (choice.equals("0")) return false;
+        if (choice.equals("1")) searchSlots();
+        else if (choice.equals("2")) bookAppointment();
+        else if (choice.equals("3")) out.println("Not implemented yet.");
+        else if (choice.equals("4")) out.println("Not implemented yet.");
+        else if (choice.equals("5")) out.println("Not implemented yet.");
+        else if (choice.equals("6")) placeOnWaitlist((Patient) console.getCurrentUser());
+        else if (choice.equalsIgnoreCase("L")) logout();
+        else out.println("Unknown choice.");
+        return true;
+    }
+
+    private boolean professionalMenu() {
+        out.println("Healthcare professional: " + console.getCurrentUser());
+        out.println("1. Search availability");
+        out.println("2. Request appointment");
+        out.println("3. Confirm appointment (todo)");
+        out.println("4. Reschedule appointment (todo)");
+        out.println("5. Cancel appointment (todo)");
+        out.println("6. Search patient (todo)");
+        out.println("7. Issue referral (todo)");
+        out.println("8. Record clinical information (todo)");
+        out.println("L. Log out");
+        out.println("0. Quit");
+        String choice = read("Choice: ");
+        if (choice.equals("0")) return false;
+        if (choice.equals("1")) searchSlots();
+        else if (choice.equals("2")) bookAppointment();
+        else if (choice.equals("3")) out.println("Not implemented yet.");
+        else if (choice.equals("4")) out.println("Not implemented yet.");
+        else if (choice.equals("5")) out.println("Not implemented yet.");
+        else if (choice.equals("6")) out.println("Not implemented yet.");
+        else if (choice.equals("7")) out.println("Not implemented yet.");
+        else if (choice.equals("8")) out.println("Not implemented yet.");
+        else if (choice.equalsIgnoreCase("L")) logout();
+        else out.println("Unknown choice.");
+        return true;
+    }
+
+    private boolean adminMenu() throws IOException {
+        out.println("Administrative staff: " + console.getCurrentUser());
+        out.println("1. Search availability");
+        out.println("2. Request appointment");
+        out.println("3. Make availability");
+        out.println("4. Import/export CSV");
+        out.println("5. Register patient");
+        out.println("6. Record external referral");
+        out.println("7. Confirm appointment (todo)");
+        out.println("8. Reschedule appointment (todo)");
+        out.println("9. Cancel appointment (todo)");
+        out.println("10. Search patient (todo)");
+        out.println("11. Register patient arrival (todo)");
+        out.println("12. Offer appointment");
+        out.println("13. Remove patient from waitlist");
+        out.println("14. Change waitlist patient priority");
+        out.println("L. Log out");
+        out.println("0. Quit");
+        String choice = read("Choice: ");
+        if (choice.equals("0")) return false;
+        if (choice.equals("1")) searchSlots();
+        else if (choice.equals("2")) bookAppointment();
+        else if (choice.equals("3")) makeAvailability();
+        else if (choice.equals("4")) importExportCsv();
+        else if (choice.equals("5")) registerPatient();
+        else if (choice.equals("6")) recordReferral();
+        else if (choice.equals("7")) out.println("Not implemented yet.");
+        else if (choice.equals("8")) out.println("Not implemented yet.");
+        else if (choice.equals("9")) out.println("Not implemented yet.");
+        else if (choice.equals("10")) out.println("Not implemented yet.");
+        else if (choice.equals("11")) out.println("Not implemented yet.");
+        else if (choice.equals("12")) offerAppointment();
+        else if (choice.equals("13")) removeFromWaitlist();
+        else if (choice.equals("14")) changeWaitlistPriority();
+        else if (choice.equalsIgnoreCase("L")) logout();
+        else out.println("Unknown choice.");
+        return true;
+    }
+
+    private void importExportCsv() throws IOException {
+        out.println("1. Import availabilities, 2. Export availabilities, 0. Cancel");
+        int choice = readChoice("CSV choice: ", 2);
+        if (choice == 1) {
+            Path source = Path.of(read("CSV file to import: "));
+            if (!Files.exists(source) && Files.exists(Path.of("data").resolve(source))) {
+                source = Path.of("data").resolve(source);
+            }
+            out.println(console.importAvailabilities(source) + " time slot(s) imported.");
+        } else if (choice == 2) {
+            Path target = Path.of(read("CSV file to write: "));
+            out.println(console.exportAvailabilities(target) + " time slot(s) exported.");
+        }
+    }
+
+    private void logout() {
+        console.logout();
+        out.println("Logged out.");
     }
 
     private void registerPatient() {
@@ -186,13 +244,12 @@ public class CommandLine {
         Patient patient;
         if (choice == 1) patient = console.searchPatient(readInt("Patient id: "));
         else patient = console.searchPatient(read("Insurance number: "));
-        if (patient == null) out.println("Patient not found. Register the patient in Setup first.");
+        if (patient == null) out.println("Patient not found. Register the patient first.");
         else out.println("Patient: " + patient);
         return patient;
     }
 
     private List<TimeSlot> searchSlots() {
-        requireStaff();
         String professional = read("Professional name or licence (blank for any): ");
         String specialtyName = read("Specialty (blank for any): ");
         MedicalSpecialty specialty = specialtyName.isEmpty() ? null : console.findSpecialty(specialtyName);
@@ -210,12 +267,14 @@ public class CommandLine {
     }
 
     private void bookAppointment() {
-        requireStaff();
-        Patient patient = readPatient();
+        // A patient books for themselves, staff choose the patient
+        Patient patient;
+        if (console.getCurrentUser() instanceof Patient) patient = (Patient) console.getCurrentUser();
+        else patient = readPatient();
         if (patient == null) return;
         List<MedicalService> services = console.getServices();
         if (services.isEmpty()) {
-            out.println("No medical services registered. Add one in Setup first.");
+            out.println("No medical services available.");
             return;
         }
         for (int i = 0; i < services.size(); i++) {
@@ -226,7 +285,7 @@ public class CommandLine {
         if (serviceChoice == 0) return;
         List<TimeSlot> slots = searchSlots();
         if (slots.isEmpty()) {
-            if (yes("Place the patient on the waitlist instead? (y/n): ")) placeOnWaitlist(patient);
+            if (yes("Request placement on the waitlist instead? (y/n): ")) placeOnWaitlist(patient);
             return;
         }
         int slotChoice = readChoice("Time slot (0 to cancel): ", slots.size());
@@ -242,7 +301,6 @@ public class CommandLine {
     }
 
     private void makeAvailability(){
-        requireStaff();
         HealthcareProfessional hcp = console.selectProfessional(read("Professional's license number: "));
         out.println("Selected: " + hcp.getTitle() + " " + hcp.getFullName() + " (" + hcp.getSpecialty() + ")");
         LocalDate start = LocalDate.parse(read("Start date (YYYY-MM-DD): "));
@@ -262,34 +320,25 @@ public class CommandLine {
                 + created.get(0) + " to " + created.get(created.size() - 1) + ".");
     }
 
-    private void waitlist() {
-        requireStaff();
-        out.println("1. Place patient on waitlist");
-        out.println("2. View waitlist");
-        out.println("3. Offer an available time slot");
-        out.println("4. Change priority");
-        out.println("5. Remove patient from waitlist");
-        int choice = readChoice("Waitlist choice (0 to go back): ", 5);
-        if (choice == 1) {
-            Patient patient = readPatient();
-            if (patient != null) placeOnWaitlist(patient);
-        } else if (choice == 2) {
-            printWaitlist();
-        } else if (choice == 3) {
-            List<TimeSlot> slots = searchSlots();
-            if (slots.isEmpty()) return;
-            int slotChoice = readChoice("Time slot to offer (0 to cancel): ", slots.size());
-            if (slotChoice != 0) offerSlot(slots.get(slotChoice - 1));
-        } else if (choice == 4) {
-            if (printWaitlist()) {
-                WaitlistEntry entry = console.findWaitlistEntry(readInt("Entry id: "));
-                out.println("Updated: " + console.changeWaitlistPriority(entry, readInt("New priority (1 = highest): ")));
-            }
-        } else if (choice == 5) {
-            if (printWaitlist()) {
-                console.removeFromWaitlist(console.findWaitlistEntry(readInt("Entry id: ")));
-                out.println("Patient removed from the waitlist.");
-            }
+    // Offer Appointment: pick an available slot, then phone the eligible patients in priority order
+    private void offerAppointment() {
+        List<TimeSlot> slots = searchSlots();
+        if (slots.isEmpty()) return;
+        int slotChoice = readChoice("Time slot to offer (0 to cancel): ", slots.size());
+        if (slotChoice != 0) offerSlot(slots.get(slotChoice - 1));
+    }
+
+    private void removeFromWaitlist() {
+        if (printWaitlist()) {
+            console.removeFromWaitlist(console.findWaitlistEntry(readInt("Entry id: ")));
+            out.println("Patient removed from the waitlist.");
+        }
+    }
+
+    private void changeWaitlistPriority() {
+        if (printWaitlist()) {
+            WaitlistEntry entry = console.findWaitlistEntry(readInt("Entry id: "));
+            out.println("Updated: " + console.changeWaitlistPriority(entry, readInt("New priority (1 = highest): ")));
         }
     }
 
@@ -304,8 +353,7 @@ public class CommandLine {
         if (!start.isEmpty()) {
             range = new DateRange(LocalDate.parse(start), LocalDate.parse(read("Latest date (YYYY-MM-DD): ")));
         }
-        int priority = readInt("Priority (1 = highest): ");
-        WaitlistEntry entry = console.requestWaitlistPlacement(patient, professional, specialty, range, priority);
+        WaitlistEntry entry = console.requestWaitlistPlacement(patient, professional, specialty, range);
         out.println("Waitlisted: " + entry);
     }
 
@@ -363,12 +411,6 @@ public class CommandLine {
             }
         }
         return days;
-    }
-
-    private void requireStaff() {
-        if (!(console.getCurrentUser() instanceof AuthorizedClinicStaff)) {
-            throw new IllegalStateException("Log in as clinic staff first.");
-        }
     }
 
     private String read(String prompt) {
