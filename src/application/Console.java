@@ -444,6 +444,43 @@ public class Console {
         return entry;
     }
 
+    // ---------- Workstream B: cancel appointment ----------
+
+    // Appointments the patient can still cancel, earliest first
+    public List<Appointment> findActiveAppointments(Patient patient) {
+        requireLogin();
+        if (currentUser instanceof Patient && patient != currentUser) {
+            throw new IllegalStateException("Patients can only see their own appointments.");
+        }
+        return appointmentCatalog.findActiveAppointments(patient);
+    }
+
+    // Cancel Appointment: frees the time slot, then includes Identify Eligible Waitlisted Patients.
+    // A patient gets an empty list back, because patients do not see the waitlist
+    public List<WaitlistEntry> cancelAppointment(Appointment appointment) {
+        requireLogin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (currentUser instanceof Patient && appointment.getPatient() != currentUser) {
+            throw new IllegalStateException("Patients can only cancel their own appointments.");
+        }
+        appointment.cancel();
+        if (database != null) {
+            try {
+                database.begin();
+                new AppointmentMapper(database).update(appointment);
+                new TimeSlotMapper(database).update(appointment.getTimeSlot());
+                log(currentUser, "Cancelled appointment " + appointment.getId());
+                database.commit();
+            } catch (SQLException e) {
+                throw saveFailed(e);
+            }
+        }
+        List<WaitlistEntry> eligible = waitlistCatalog.findEligible(appointment.getTimeSlot());
+        return currentUser instanceof Patient ? new ArrayList<>() : eligible;
+    }
+
     private void requireEntry(WaitlistEntry entry) {
         if (entry == null || !waitlistCatalog.getAll().contains(entry)) {
             throw new IllegalArgumentException("Waitlist entry not found.");
