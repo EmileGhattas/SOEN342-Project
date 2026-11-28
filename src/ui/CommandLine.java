@@ -99,7 +99,7 @@ public class CommandLine {
         out.println("2. Request appointment");
         out.println("3. Confirm appointment (todo)");
         out.println("4. Reschedule appointment (todo)");
-        out.println("5. Cancel appointment (todo)");
+        out.println("5. Cancel appointment");
         out.println("6. Request placement on waitlist");
         out.println("L. Log out");
         out.println("0. Quit");
@@ -109,7 +109,7 @@ public class CommandLine {
         else if (choice.equals("2")) bookAppointment();
         else if (choice.equals("3")) out.println("Not implemented yet.");
         else if (choice.equals("4")) out.println("Not implemented yet.");
-        else if (choice.equals("5")) out.println("Not implemented yet.");
+        else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) placeOnWaitlist((Patient) console.getCurrentUser());
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
@@ -122,7 +122,7 @@ public class CommandLine {
         out.println("2. Request appointment");
         out.println("3. Confirm appointment (todo)");
         out.println("4. Reschedule appointment (todo)");
-        out.println("5. Cancel appointment (todo)");
+        out.println("5. Cancel appointment");
         out.println("6. Search patient (todo)");
         out.println("7. Issue referral (todo)");
         out.println("8. Record clinical information (todo)");
@@ -134,7 +134,7 @@ public class CommandLine {
         else if (choice.equals("2")) bookAppointment();
         else if (choice.equals("3")) out.println("Not implemented yet.");
         else if (choice.equals("4")) out.println("Not implemented yet.");
-        else if (choice.equals("5")) out.println("Not implemented yet.");
+        else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) out.println("Not implemented yet.");
         else if (choice.equals("7")) out.println("Not implemented yet.");
         else if (choice.equals("8")) out.println("Not implemented yet.");
@@ -153,7 +153,7 @@ public class CommandLine {
         out.println("6. Record external referral");
         out.println("7. Confirm appointment (todo)");
         out.println("8. Reschedule appointment (todo)");
-        out.println("9. Cancel appointment (todo)");
+        out.println("9. Cancel appointment");
         out.println("10. Search patient (todo)");
         out.println("11. Register patient arrival (todo)");
         out.println("12. Offer appointment");
@@ -171,7 +171,7 @@ public class CommandLine {
         else if (choice.equals("6")) recordReferral();
         else if (choice.equals("7")) out.println("Not implemented yet.");
         else if (choice.equals("8")) out.println("Not implemented yet.");
-        else if (choice.equals("9")) out.println("Not implemented yet.");
+        else if (choice.equals("9")) cancelAppointment();
         else if (choice.equals("10")) out.println("Not implemented yet.");
         else if (choice.equals("11")) out.println("Not implemented yet.");
         else if (choice.equals("12")) offerAppointment();
@@ -339,6 +339,32 @@ public class CommandLine {
         if (printWaitlist()) {
             WaitlistEntry entry = console.findWaitlistEntry(readInt("Entry id: "));
             out.println("Updated: " + console.changeWaitlistPriority(entry, readInt("New priority (1 = highest): ")));
+        }
+    }
+
+    // Cancel Appointment: patients cancel their own; staff choose the patient. Administrative staff can then offer the slot
+    private void cancelAppointment() {
+        User user = console.getCurrentUser();
+        Patient patient = user instanceof Patient ? (Patient) user : readPatient();
+        if (patient == null) return;
+        List<Appointment> appointments = console.findActiveAppointments(patient);
+        if (appointments.isEmpty()) {
+            out.println("No appointment to cancel.");
+            return;
+        }
+        for (int i = 0; i < appointments.size(); i++) {
+            out.println((i + 1) + ". " + appointments.get(i));
+        }
+        int choice = readChoice("Appointment to cancel (0 to go back): ", appointments.size());
+        if (choice == 0) return;
+        Appointment appointment = appointments.get(choice - 1);
+        if (!yes("Cancel " + appointment + "? (y/n): ")) return;
+        List<WaitlistEntry> eligible = console.cancelAppointment(appointment);
+        out.println("Appointment cancelled.");
+        if (user instanceof Patient) return;
+        out.println(eligible.size() + " waitlisted patient(s) match the freed time slot.");
+        if (user instanceof AdministrativeStaff && !eligible.isEmpty() && yes("Offer the freed time slot now? (y/n): ")) {
+            offerSlot(appointment.getTimeSlot());
         }
     }
 
