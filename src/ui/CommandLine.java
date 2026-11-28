@@ -18,6 +18,7 @@ import domain.TimeSlot;
 import domain.HealthcareProfessional;
 import domain.User;
 import domain.RecurrencePattern;
+import domain.WaitlistEntry;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -99,7 +100,7 @@ public class CommandLine {
         out.println("3. Confirm appointment (todo)");
         out.println("4. Reschedule appointment (todo)");
         out.println("5. Cancel appointment (todo)");
-        out.println("6. Request placement on waitlist (todo)");
+        out.println("6. Request placement on waitlist");
         out.println("L. Log out");
         out.println("0. Quit");
         String choice = read("Choice: ");
@@ -109,7 +110,7 @@ public class CommandLine {
         else if (choice.equals("3")) out.println("Not implemented yet.");
         else if (choice.equals("4")) out.println("Not implemented yet.");
         else if (choice.equals("5")) out.println("Not implemented yet.");
-        else if (choice.equals("6")) out.println("Not implemented yet.");
+        else if (choice.equals("6")) placeOnWaitlist((Patient) console.getCurrentUser());
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
@@ -155,9 +156,9 @@ public class CommandLine {
         out.println("9. Cancel appointment (todo)");
         out.println("10. Search patient (todo)");
         out.println("11. Register patient arrival (todo)");
-        out.println("12. Offer appointment (todo)");
-        out.println("13. Remove patient from waitlist (todo)");
-        out.println("14. Change waitlist patient priority (todo)");
+        out.println("12. Offer appointment");
+        out.println("13. Remove patient from waitlist");
+        out.println("14. Change waitlist patient priority");
         out.println("L. Log out");
         out.println("0. Quit");
         String choice = read("Choice: ");
@@ -173,9 +174,9 @@ public class CommandLine {
         else if (choice.equals("9")) out.println("Not implemented yet.");
         else if (choice.equals("10")) out.println("Not implemented yet.");
         else if (choice.equals("11")) out.println("Not implemented yet.");
-        else if (choice.equals("12")) out.println("Not implemented yet.");
-        else if (choice.equals("13")) out.println("Not implemented yet.");
-        else if (choice.equals("14")) out.println("Not implemented yet.");
+        else if (choice.equals("12")) offerAppointment();
+        else if (choice.equals("13")) removeFromWaitlist();
+        else if (choice.equals("14")) changeWaitlistPriority();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
@@ -283,7 +284,10 @@ public class CommandLine {
         int serviceChoice = readChoice("Service (0 to cancel): ", services.size());
         if (serviceChoice == 0) return;
         List<TimeSlot> slots = searchSlots();
-        if (slots.isEmpty()) return;
+        if (slots.isEmpty()) {
+            if (yes("Request placement on the waitlist instead? (y/n): ")) placeOnWaitlist(patient);
+            return;
+        }
         int slotChoice = readChoice("Time slot (0 to cancel): ", slots.size());
         if (slotChoice == 0) return;
         TimeSlot slot = slots.get(slotChoice - 1);
@@ -314,6 +318,81 @@ public class CommandLine {
         List<TimeSlot> created = console.makeAvailability(range, pattern, startTime, endTime, slotLength);
         out.println(created.size() + " time slot(s) created for " + hcp.getFullName() + ", from "
                 + created.get(0) + " to " + created.get(created.size() - 1) + ".");
+    }
+
+    // Offer Appointment: pick an available slot, then phone the eligible patients in priority order
+    private void offerAppointment() {
+        List<TimeSlot> slots = searchSlots();
+        if (slots.isEmpty()) return;
+        int slotChoice = readChoice("Time slot to offer (0 to cancel): ", slots.size());
+        if (slotChoice != 0) offerSlot(slots.get(slotChoice - 1));
+    }
+
+    private void removeFromWaitlist() {
+        if (printWaitlist()) {
+            console.removeFromWaitlist(console.findWaitlistEntry(readInt("Entry id: ")));
+            out.println("Patient removed from the waitlist.");
+        }
+    }
+
+    private void changeWaitlistPriority() {
+        if (printWaitlist()) {
+            WaitlistEntry entry = console.findWaitlistEntry(readInt("Entry id: "));
+            out.println("Updated: " + console.changeWaitlistPriority(entry, readInt("New priority (1 = highest): ")));
+        }
+    }
+
+    private void placeOnWaitlist(Patient patient) {
+        String professionalLicence = read("Professional's licence (blank for any): ");
+        HealthcareProfessional professional = professionalLicence.isEmpty() ? null
+                : console.findProfessional(professionalLicence);
+        String specialtyName = read("Specialty (blank for any): ");
+        MedicalSpecialty specialty = specialtyName.isEmpty() ? null : console.findSpecialty(specialtyName);
+        DateRange range = null;
+        String start = read("Earliest date YYYY-MM-DD (blank for any): ");
+        if (!start.isEmpty()) {
+            range = new DateRange(LocalDate.parse(start), LocalDate.parse(read("Latest date (YYYY-MM-DD): ")));
+        }
+        WaitlistEntry entry = console.requestWaitlistPlacement(patient, professional, specialty, range);
+        out.println("Waitlisted: " + entry);
+    }
+
+    private boolean printWaitlist() {
+        List<WaitlistEntry> entries = console.getWaitlist();
+        if (entries.isEmpty()) out.println("Nobody is waiting.");
+        for (WaitlistEntry entry : entries) {
+            out.println(entry);
+        }
+        return !entries.isEmpty();
+    }
+
+    // Identify eligible patients for the slot, phone the chosen one, then accept or decline
+    private void offerSlot(TimeSlot slot) {
+        List<WaitlistEntry> eligible = console.identifyEligibleWaitlistedPatients(slot);
+        if (eligible.isEmpty()) {
+            out.println("No waitlisted patient matches " + slot + ".");
+            return;
+        }
+        for (int i = 0; i < eligible.size(); i++) {
+            out.println((i + 1) + ". " + eligible.get(i));
+        }
+        int choice = readChoice("Patient to offer it to (0 to cancel): ", eligible.size());
+        if (choice == 0) return;
+        WaitlistEntry entry = console.offerAppointment(eligible.get(choice - 1), slot);
+        out.println("Phone " + entry.getPatient().getFullName() + " at " + entry.getPatient().getPhoneNum()
+                + " to offer " + slot.getProfessional().getFullName() + " on " + slot + ".");
+        if (yes("Did the patient accept? (y/n): ")) {
+            List<MedicalService> services = console.getServices();
+            for (int i = 0; i < services.size(); i++) {
+                out.println((i + 1) + ". " + services.get(i));
+            }
+            int service = readChoice("Service (0 to cancel): ", services.size());
+            if (service == 0) return;
+            out.println("Appointment confirmed: " + console.acceptOffer(entry, slot, services.get(service - 1)));
+        } else if (yes("Remove the patient from the waitlist? (y/n): ")) {
+            console.removeFromWaitlist(entry);
+            out.println("Patient removed from the waitlist.");
+        }
     }
 
     // "MON, wednesday" -> MONDAY, WEDNESDAY

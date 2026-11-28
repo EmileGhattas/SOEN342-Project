@@ -84,8 +84,9 @@ public class MakeAvailabilityTest {
     private static void controller() {
         StaffCatalog staff = new StaffCatalog();
         SpecialtyCatalog specialties = new SpecialtyCatalog();
-        Console console = new Console(new PatientCatalog(), staff, specialties, new ServiceCatalog(),
-                new ReferralCatalog(), new AppointmentCatalog(), new AvailabilityCsv(staff, specialties, "pw"));
+        PatientCatalog patients = new PatientCatalog();
+        Console console = new Console(patients, staff, specialties, new ServiceCatalog(),
+                new ReferralCatalog(), new AppointmentCatalog(), new AvailabilityCsv(staff, patients, specialties, "pw"));
         HealthcareProfessional alice = new HealthcareProfessional(1, "pw", "Alice", "Doctor", "Dr.", "LIC1",
                 new MedicalSpecialty("Cardiology"));
         staff.add(alice);

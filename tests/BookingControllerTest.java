@@ -16,7 +16,7 @@ public class BookingControllerTest {
         ReferralCatalog referrals = new ReferralCatalog();
         AppointmentCatalog appointments = new AppointmentCatalog();
         Console console = new Console(patients, staff, specialties, services, referrals, appointments,
-                new AvailabilityCsv(staff, specialties, "pw"));
+                new AvailabilityCsv(staff, patients, specialties, "pw"));
         MedicalSpecialty cardio = new MedicalSpecialty("Cardiology");
         MedicalSpecialty derm = new MedicalSpecialty("Dermatology");
         HealthcareProfessional alice = new HealthcareProfessional(1, "pw", "Alice", "Doctor", "Dr.", "LIC1", cardio);

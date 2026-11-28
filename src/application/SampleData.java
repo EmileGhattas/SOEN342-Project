@@ -13,6 +13,7 @@ import domain.ResourceType;
 import domain.ReferralPriority;
 import domain.ReferralType;
 import domain.TimeSlot;
+import domain.WaitlistEntry;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
@@ -45,7 +46,7 @@ public class SampleData {
                 "514-555-0101", new RAMQ("LOPA90050412"));
         Patient ben = console.registerPatient(101, "pw", "Ben", "Roy", LocalDate.of(1985, 11, 20),
                 "514-555-0102", new PrivateInsurance("SUN-4471"));
-        console.registerPatient(102, "pw", "Chloe", "Martin", LocalDate.of(2001, 2, 14), "438-555-0103", null);
+        Patient chloe = console.registerPatient(102, "pw", "Chloe", "Martin", LocalDate.of(2001, 2, 14), "438-555-0103", null);
 
         Resource room1 = console.registerResource(ResourceType.ROOM, "Examination room 1");
         Resource room2 = console.registerResource(ResourceType.ROOM, "Examination room 2");
@@ -68,6 +69,11 @@ public class SampleData {
         HealthcareProfessional alice = slots.get(0).getProfessional();
         console.requestAppointment(ana, alice, slots.get(0), cardiology);
         console.requestAppointment(ben, alice, slots.get(1), checkup);
+
+        // Two patients waiting: freeing one of Alice's slots makes both eligible
+        WaitlistEntry benWaits = console.requestWaitlistPlacement(ben, alice, null, nextFourWeeks);
+        console.requestWaitlistPlacement(chloe, null, console.findSpecialty("Cardiology"), null);
+        console.changeWaitlistPriority(benWaits, 1);
 
         console.logout();
     }
