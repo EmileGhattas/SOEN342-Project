@@ -5,6 +5,8 @@ import domain.AvailabilityCsv;
 import domain.Appointment;
 import domain.AdministrativeStaff;
 import domain.AuthorizedClinicStaff;
+import domain.ClinicalRecord;
+import domain.Consultation;
 import domain.DateRange;
 import domain.ExternalPhysician;
 import domain.HealthcareProfessional;
@@ -43,6 +45,7 @@ import domain.ActivityLog;
 import java.time.LocalDateTime;
 import persistence.ActivityLogMapper;
 import persistence.AppointmentMapper;
+import persistence.ConsultationMapper;
 import persistence.Database;
 import persistence.ExternalPhysicianMapper;
 import persistence.MedicalServiceMapper;
@@ -324,6 +327,67 @@ public class Console {
         return appointment;
     }
 
+    // Record Clinical Information step 1: the logged in professional's appointments whose patient has arrived
+    public List<Appointment> getArrivedAppointments() {
+        HealthcareProfessional professional = requireProfessional();
+        List<Appointment> arrived = new ArrayList<>();
+        for (Appointment appointment : appointmentCatalog.getAll()) {
+            if (appointment.getProfessional() == professional && appointment.getStatus() == AppointmentStatus.ARRIVED) {
+                // Sort in time order
+                int i = 0;
+                while (i < arrived.size() && !startOf(arrived.get(i)).isAfter(startOf(appointment))) {
+                    i++;
+                }
+                arrived.add(i, appointment);
+            }
+        }
+        return arrived;
+    }
+
+    // The date and start time of the appointment
+    private static LocalDateTime startOf(Appointment appointment) {
+        TimeSlot slot = appointment.getTimeSlot();
+        return slot.getDate().atTime(slot.getStartTime());
+    }
+
+    // Record Clinical Information step 2: records the consultation, then closes and finalizes the appointment
+    public Consultation recordClinicalInformation(Appointment appointment, String observations, String diagnoses, String treatmentRecommendations, String followUpRequirements, String additionalNotes) {
+        HealthcareProfessional professional = requireProfessional();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (appointment.getProfessional() != professional) {
+            throw new IllegalStateException("You can only record clinical information for your own appointments.");
+        }
+        if (appointment.getStatus() != AppointmentStatus.ARRIVED) {
+            throw new IllegalArgumentException("The patient has not arrived for this appointment (status: "
+                    + appointment.getStatus() + ").");
+        }
+        ClinicalRecord record = new ClinicalRecord(optionalText(observations), optionalText(diagnoses), optionalText(treatmentRecommendations), optionalText(followUpRequirements));
+        Consultation consultation = new Consultation(LocalDate.now(), appointment, record);
+        appointment.setAdditionalNotes(optionalText(additionalNotes));
+        appointment.setStatus(AppointmentStatus.COMPLETED);
+        if (database != null) {
+            try {
+                database.begin();
+                new ConsultationMapper(database).insert(consultation);
+                new AppointmentMapper(database).update(appointment);
+                log(currentUser, "Recorded consultation " + consultation.getId() + " and closed appointment "
+                        + appointment.getId() + " for patient " + appointment.getPatient().getId());
+                database.commit();
+            } catch (SQLException e) {
+                throw saveFailed(e);
+            }
+        }
+        return consultation;
+    }
+
+    // Blank text is stored as null
+    private static String optionalText(String text) {
+        if (text == null || text.isBlank()) return null;
+        return text.trim();
+    }
+
     // Shared by Request Appointment and Accept Offer: checks every booking rule, then creates the appointment
     private Appointment book(Patient patient, HealthcareProfessional professional, TimeSlot slot, MedicalService service) {
         if (patient == null || !patientCatalog.getAll().contains(patient)) {
@@ -522,6 +586,14 @@ public class Console {
         if (!(currentUser instanceof AdministrativeStaff)) {
             throw new IllegalStateException("Log in as administrative staff first.");
         }
+    }
+
+    // Use cases of the Healthcare Professional actor
+    private HealthcareProfessional requireProfessional() {
+        if (!(currentUser instanceof HealthcareProfessional)) {
+            throw new IllegalStateException("Log in as a healthcare professional first.");
+        }
+        return (HealthcareProfessional) currentUser;
     }
 
     // The staff member or patient with that id, or null

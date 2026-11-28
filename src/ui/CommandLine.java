@@ -3,6 +3,7 @@ package ui;
 import application.Console;
 import domain.Appointment;
 import domain.AdministrativeStaff;
+import domain.Consultation;
 import domain.DateRange;
 import domain.ExternalPhysician;
 import domain.Insurance;
@@ -125,7 +126,7 @@ public class CommandLine {
         out.println("5. Cancel appointment (todo)");
         out.println("6. Search patient (todo)");
         out.println("7. Issue referral (todo)");
-        out.println("8. Record clinical information (todo)");
+        out.println("8. Record clinical information");
         out.println("L. Log out");
         out.println("0. Quit");
         String choice = read("Choice: ");
@@ -137,10 +138,41 @@ public class CommandLine {
         else if (choice.equals("5")) out.println("Not implemented yet.");
         else if (choice.equals("6")) out.println("Not implemented yet.");
         else if (choice.equals("7")) out.println("Not implemented yet.");
-        else if (choice.equals("8")) out.println("Not implemented yet.");
+        else if (choice.equals("8")) recordClinicalInformation();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
+    }
+
+    // Record Clinical Information: pick an appointment, record the consultation, close it, then maybe book a follow-up
+    private void recordClinicalInformation() {
+        List<Appointment> appointments = console.getArrivedAppointments();
+        if (appointments.isEmpty()) {
+            out.println("None of your patients have arrived.");
+            return;
+        }
+        for (int i = 0; i < appointments.size(); i++) {
+            out.println((i + 1) + ". " + appointments.get(i));
+        }
+        int choice = readChoice("Appointment (0 to cancel): ", appointments.size());
+        if (choice == 0) return;
+        Appointment appointment = appointments.get(choice - 1);
+        out.println("Leave a field blank if it does not apply.");
+        String observations = read("Observations: ");
+        String diagnoses = read("Diagnoses: ");
+        String treatment = read("Treatment recommendations: ");
+        String followUp = read("Follow-up requirements: ");
+        String notes = read("Additional notes: ");
+        if (!yes("Close and finalize this appointment? (y/n): ")) {
+            out.println("Nothing was recorded.");
+            return;
+        }
+        Consultation consultation = console.recordClinicalInformation(appointment, observations, diagnoses,
+                treatment, followUp, notes);
+        out.println("Consultation recorded on " + consultation.getDate() + ". Appointment closed: " + appointment);
+        if (yes("Request a follow-up appointment for " + appointment.getPatient().getFullName() + "? (y/n): ")) {
+            bookAppointment(appointment.getPatient());
+        }
     }
 
     private boolean adminMenu() throws IOException {
@@ -272,6 +304,11 @@ public class CommandLine {
         if (console.getCurrentUser() instanceof Patient) patient = (Patient) console.getCurrentUser();
         else patient = readPatient();
         if (patient == null) return;
+        bookAppointment(patient);
+    }
+
+    // Also used to book a follow-up after a consultation
+    private void bookAppointment(Patient patient) {
         List<MedicalService> services = console.getServices();
         if (services.isEmpty()) {
             out.println("No medical services available.");
