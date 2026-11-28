@@ -12,6 +12,7 @@ import domain.SlotStatus;
 import domain.TimeSlot;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public class AppointmentCatalog extends Catalog<Appointment> {
@@ -60,6 +61,28 @@ public class AppointmentCatalog extends Catalog<Appointment> {
     }
 
     // The patient's earliest non-cancelled appointment on that date (or null)
+    public Appointment findAppointment(int id) {
+        for (Appointment appointment : appointments) {
+            if (appointment.getId() == id) return appointment;
+        }
+        return null;
+    }
+
+    // The patient's requested or confirmed appointments, earliest first
+    public List<Appointment> findActiveAppointments(Patient patient) {
+        List<Appointment> active = new ArrayList<>();
+        for (Appointment appointment : appointments) {
+            if (appointment.getPatient() == patient
+                    && (appointment.getStatus() == AppointmentStatus.REQUESTED
+                    || appointment.getStatus() == AppointmentStatus.CONFIRMED)) {
+                active.add(appointment);
+            }
+        }
+        active.sort(Comparator.comparing((Appointment a) -> a.getTimeSlot().getDate())
+                .thenComparing(a -> a.getTimeSlot().getStartTime()));
+        return active;
+    }
+
     public Appointment findAppointment(Patient patient, LocalDate date) {
         Appointment earliest = null;
         for (Appointment appointment : appointments) {

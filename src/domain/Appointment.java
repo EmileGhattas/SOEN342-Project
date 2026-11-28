@@ -30,6 +30,16 @@ public class Appointment {
         this.status = AppointmentStatus.REQUESTED;
     }
 
+    // Cancel Appointment: only a requested or confirmed appointment; frees its time slot
+    public void cancel() {
+        if (status != AppointmentStatus.REQUESTED && status != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only a requested or confirmed appointment can be cancelled (this one is "
+                    + status + ").");
+        }
+        status = AppointmentStatus.CANCELLED;
+        timeSlot.setStatus(SlotStatus.AVAILABLE);
+    }
+
     public void setStatus(AppointmentStatus status) {
         this.status = status;
     }
