@@ -187,7 +187,7 @@ public class CommandLine {
         out.println("8. Reschedule appointment (todo)");
         out.println("9. Cancel appointment");
         out.println("10. Search patient (todo)");
-        out.println("11. Register patient arrival (todo)");
+        out.println("11. Register patient arrival");
         out.println("12. Offer appointment");
         out.println("13. Remove patient from waitlist");
         out.println("14. Change waitlist patient priority");
@@ -205,13 +205,29 @@ public class CommandLine {
         else if (choice.equals("8")) out.println("Not implemented yet.");
         else if (choice.equals("9")) cancelAppointment();
         else if (choice.equals("10")) out.println("Not implemented yet.");
-        else if (choice.equals("11")) out.println("Not implemented yet.");
+        else if (choice.equals("11")) registerPatientArrival();
         else if (choice.equals("12")) offerAppointment();
         else if (choice.equals("13")) removeFromWaitlist();
         else if (choice.equals("14")) changeWaitlistPriority();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
+    }
+
+    private void registerPatientArrival() {
+        Patient patient = readPatient();
+        if (patient == null) return;
+        Appointment appointment = console.findAppointment(patient);
+        if (appointment == null) {
+            out.println("No appointment awaiting arrival today.");
+            return;
+        }
+        out.println("Appointment: " + appointment);
+        String time = read("Arrival time (HH:MM, blank for now): ");
+        LocalTime arrivalTime = time.isEmpty() ? LocalTime.now().withSecond(0).withNano(0) : LocalTime.parse(time);
+        if (!yes("Record arrival at " + arrivalTime + "? (y/n): ")) return;
+        console.registerPatientArrival(appointment, arrivalTime);
+        out.println("Arrival recorded at " + arrivalTime + ".");
     }
 
     private void importExportCsv() throws IOException {

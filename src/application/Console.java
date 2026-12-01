@@ -327,6 +327,51 @@ public class Console {
         return appointment;
     }
 
+    public Appointment findAppointment(Patient patient) {
+        requireAdmin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        return appointmentCatalog.findAppointment(patient, LocalDate.now());
+    }
+
+    public void registerPatientArrival(Appointment appointment, LocalTime arrivalTime) {
+        requireAdmin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (!appointment.getTimeSlot().getDate().equals(LocalDate.now())) {
+            throw new IllegalArgumentException("Arrival can only be recorded on the appointment day.");
+        }
+        AppointmentStatus previousStatus = appointment.getStatus();
+        if (previousStatus != AppointmentStatus.REQUESTED && previousStatus != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Cannot record arrival for an appointment with status " + previousStatus + ".");
+        }
+        if (arrivalTime == null) {
+            throw new IllegalArgumentException("Arrival time is required.");
+        }
+        LocalTime previousArrival = appointment.getArrivalTime();
+        appointment.setArrivalTime(arrivalTime);
+        appointment.setStatus(AppointmentStatus.ARRIVED);
+        if (database == null) return;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).update(appointment);
+            log(currentUser, "Recorded arrival for appointment " + appointment.getId());
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) {
+                appointment.setArrivalTime(previousArrival);
+                appointment.setStatus(previousStatus);
+            }
+        }
+    }
+
     // Record Clinical Information step 1: the logged in professional's appointments whose patient has arrived
     public List<Appointment> getArrivedAppointments() {
         HealthcareProfessional professional = requireProfessional();

@@ -60,7 +60,6 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         return appointment;
     }
 
-    // The patient's earliest non-cancelled appointment on that date (or null)
     public Appointment findAppointment(int id) {
         for (Appointment appointment : appointments) {
             if (appointment.getId() == id) return appointment;
@@ -83,17 +82,13 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         return active;
     }
 
+    // Find the earliest appointment still awaiting arrival on the given day.
     public Appointment findAppointment(Patient patient, LocalDate date) {
-        Appointment earliest = null;
-        for (Appointment appointment : appointments) {
-            TimeSlot slot = appointment.getTimeSlot();
-            if (appointment.getPatient() == patient 
-                    && slot.getDate().equals(date)
-                    && appointment.getStatus() != AppointmentStatus.CANCELLED
-                    && (earliest == null || slot.getStartTime().isBefore(earliest.getTimeSlot().getStartTime()))) {
-                earliest = appointment;
+        for (Appointment appointment : findActiveAppointments(patient)) {
+            if (appointment.getTimeSlot().getDate().equals(date)) {
+                return appointment;
             }
         }
-        return earliest;
+        return null;
     }
 }
