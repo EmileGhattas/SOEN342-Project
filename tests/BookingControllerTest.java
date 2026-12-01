@@ -43,8 +43,10 @@ public class BookingControllerTest {
         DateRange range = new DateRange(date, date.plusDays(1));
         rejects(() -> console.searchPatient(4));
         rejects(() -> console.requestAppointment(patient, alice, first, visit));
-        rejects(() -> console.login(4, "pw"));
-        rejects(() -> console.requestAppointment(patient, alice, first, visit));
+        console.login(4, "pw");
+        check(console.getCurrentUser() == patient, "Patients can log in");
+        rejects(() -> console.searchPatient(5));
+        rejects(() -> console.requestAppointment(insured, alice, first, visit));
         console.login(3, "pw");
         check(console.searchPatient(4) == patient, "Uninsured patient is found by id");
         check(console.searchPatient("test123") == insured, "Insurance lookup is case-insensitive");
