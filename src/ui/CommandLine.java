@@ -98,7 +98,7 @@ public class CommandLine {
         out.println("Patient: " + console.getCurrentUser());
         out.println("1. Search availability");
         out.println("2. Request appointment");
-        out.println("3. Confirm appointment (todo)");
+        out.println("3. Confirm appointment");
         out.println("4. Reschedule appointment (todo)");
         out.println("5. Cancel appointment");
         out.println("6. Request placement on waitlist");
@@ -108,7 +108,7 @@ public class CommandLine {
         if (choice.equals("0")) return false;
         if (choice.equals("1")) searchSlots();
         else if (choice.equals("2")) bookAppointment();
-        else if (choice.equals("3")) out.println("Not implemented yet.");
+        else if (choice.equals("3")) confirmAppointment();
         else if (choice.equals("4")) out.println("Not implemented yet.");
         else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) placeOnWaitlist((Patient) console.getCurrentUser());
@@ -121,7 +121,7 @@ public class CommandLine {
         out.println("Healthcare professional: " + console.getCurrentUser());
         out.println("1. Search availability");
         out.println("2. Request appointment");
-        out.println("3. Confirm appointment (todo)");
+        out.println("3. Confirm appointment");
         out.println("4. Reschedule appointment (todo)");
         out.println("5. Cancel appointment");
         out.println("6. Search patient (todo)");
@@ -133,7 +133,7 @@ public class CommandLine {
         if (choice.equals("0")) return false;
         if (choice.equals("1")) searchSlots();
         else if (choice.equals("2")) bookAppointment();
-        else if (choice.equals("3")) out.println("Not implemented yet.");
+        else if (choice.equals("3")) confirmAppointment();
         else if (choice.equals("4")) out.println("Not implemented yet.");
         else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) out.println("Not implemented yet.");
@@ -183,7 +183,7 @@ public class CommandLine {
         out.println("4. Import/export CSV");
         out.println("5. Register patient");
         out.println("6. Record external referral");
-        out.println("7. Confirm appointment (todo)");
+        out.println("7. Confirm appointment");
         out.println("8. Reschedule appointment (todo)");
         out.println("9. Cancel appointment");
         out.println("10. Search patient (todo)");
@@ -201,7 +201,7 @@ public class CommandLine {
         else if (choice.equals("4")) importExportCsv();
         else if (choice.equals("5")) registerPatient();
         else if (choice.equals("6")) recordReferral();
-        else if (choice.equals("7")) out.println("Not implemented yet.");
+        else if (choice.equals("7")) confirmAppointment();
         else if (choice.equals("8")) out.println("Not implemented yet.");
         else if (choice.equals("9")) cancelAppointment();
         else if (choice.equals("10")) out.println("Not implemented yet.");
@@ -212,6 +212,25 @@ public class CommandLine {
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
+    }
+
+    private void confirmAppointment() {
+        User user = console.getCurrentUser();
+        Patient patient = user instanceof Patient ? (Patient) user : readPatient();
+        if (patient == null) return;
+        List<Appointment> appointments = console.findAppointmentsToConfirm(patient);
+        if (appointments.isEmpty()) {
+            out.println("No appointments awaiting confirmation.");
+            return;
+        }
+        for (int i = 0; i < appointments.size(); i++) {
+            out.println((i + 1) + ". " + appointments.get(i));
+        }
+        int choice = readChoice("Appointment to confirm (0 to go back): ", appointments.size());
+        if (choice == 0) return;
+        Appointment appointment = appointments.get(choice - 1);
+        if (!yes("Confirm " + appointment + "? (y/n): ")) return;
+        out.println("Appointment confirmed: " + console.confirmAppointment(appointment));
     }
 
     private void registerPatientArrival() {

@@ -79,8 +79,26 @@ public class BookingControllerTest {
                 patient, cardio, null, alice);
         ref.setStatus(ReferralStatus.CONFIRMED);
         referrals.add(ref);
-        check(console.requestAppointment(patient, alice, last, specialist).getReferral() == ref,
+        Appointment second = console.requestAppointment(patient, alice, last, specialist);
+        check(second.getReferral() == ref,
                 "Controller finds and links matching referral");
+        console.login(5, "pw");
+        rejects(() -> console.findAppointmentsToConfirm(patient));
+        rejects(() -> console.confirmAppointment(a));
+        check(a.getStatus() == AppointmentStatus.REQUESTED, "A different patient cannot change the appointment");
+        console.login(4, "pw");
+        check(console.findAppointmentsToConfirm(patient).equals(List.of(a, second)),
+                "Patients see their own requests in time order");
+        check(console.confirmAppointment(a) == a && a.getStatus() == AppointmentStatus.CONFIRMED
+                && first.getStatus() == SlotStatus.BOOKED, "Confirmation updates the existing appointment and keeps its slot");
+        rejects(() -> console.confirmAppointment(a));
+        check(console.findAppointmentsToConfirm(patient).equals(List.of(second)),
+                "Confirmed appointments are removed from the confirmation list");
+        console.login(1, "pw");
+        console.cancelAppointment(second);
+        rejects(() -> console.confirmAppointment(second));
+        check(second.getStatus() == AppointmentStatus.CANCELLED && last.isAvailable(),
+                "A cancelled appointment remains cancelled and its slot remains available");
         rejects(() -> console.login(3, "wrong"));
         check(console.getCurrentUser() == null, "Failed login clears previous session");
         rejects(() -> console.searchPatient(4));

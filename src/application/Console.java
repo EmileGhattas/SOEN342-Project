@@ -327,6 +327,47 @@ public class Console {
         return appointment;
     }
 
+    public List<Appointment> findAppointmentsToConfirm(Patient patient) {
+        requireLogin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        List<Appointment> requested = findActiveAppointments(patient);
+        requested.removeIf(appointment -> appointment.getStatus() != AppointmentStatus.REQUESTED);
+        return requested;
+    }
+
+    public Appointment confirmAppointment(Appointment appointment) {
+        requireLogin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (currentUser instanceof Patient && appointment.getPatient() != currentUser) {
+            throw new IllegalStateException("Patients can only confirm their own appointments.");
+        }
+        if (appointment.getStatus() != AppointmentStatus.REQUESTED) {
+            throw new IllegalStateException("Only requested appointments can be confirmed.");
+        }
+
+        // The request already reserved the slot and resources.
+        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        if (database == null) return appointment;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).update(appointment);
+            log(currentUser, "Confirmed appointment " + appointment.getId());
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) appointment.setStatus(AppointmentStatus.REQUESTED);
+        }
+        return appointment;
+    }
+
     public Appointment findAppointment(Patient patient) {
         requireAdmin();
         if (patient == null || !patientCatalog.getAll().contains(patient)) {
