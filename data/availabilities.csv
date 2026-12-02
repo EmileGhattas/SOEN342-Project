@@ -1,11 +1,20 @@
-First Name,Last Name,Title,License Number,Specialty,Date,Start,End,Status
-Alice,Tremblay,Dr.,LIC1001,Cardiology,2026-12-01,09:00,09:30,AVAILABLE
-Alice,Tremblay,Dr.,LIC1001,Cardiology,2026-12-01,09:30,10:00,BOOKED
-Alice,Tremblay,Dr.,LIC1001,Cardiology,2026-12-03,13:00,13:30,AVAILABLE
-Marc,Gagnon,Dr.,LIC1002,Dermatology,2026-12-02,10:00,10:30,AVAILABLE
-Marc,Gagnon,Dr.,LIC1002,Dermatology,2026-12-15,10:00,10:30,AVAILABLE
-Sofia,Nguyen,Nurse Practitioner,LIC1003,Cardiology,2026-12-02,14:00,14:30,AVAILABLE
-Julie,Bouchard,Dr.,LIC1004,General Medicine,2026-12-01,08:00,08:30,AVAILABLE
-Julie,Bouchard,Dr.,LIC1004,General Medicine,2026-12-04,08:00,08:30,AVAILABLE
-Karim,Haddad,Nurse,LIC1005,Nursing,2026-12-02,11:00,11:30,AVAILABLE
-Karim,Haddad,Nurse,LIC1005,Nursing,2026-12-09,11:00,11:30,AVAILABLE
+First Name,Last Name,Title,Specialty,Date,Start,End
+Amélie,Tremblay,Dr.,Family Medicine,2026-11-02,09:00,09:30
+Amélie,Tremblay,Dr.,Family Medicine,2026-11-02,09:30,10:00
+Marc,Bouchard,Dr.,Cardiology,2026-11-02,10:00,11:00
+Sophie,Gagnon,Nurse Practitioner,Primary Care,2026-11-02,11:00,11:30
+Nadia,Haddad,Dr.,Dermatology,2026-11-03,13:00,13:30
+Nadia,Haddad,Dr.,Dermatology,2026-11-03,13:30,14:00
+David,Roy,Dr.,Orthopedics,2026-11-04,08:00,08:45
+Marc,Bouchard,Dr.,Cardiology,2026-11-04,14:00,15:00
+Amélie,Tremblay,Dr.,Family Medicine,2026-12-14,09:00,09:30
+Amélie,Tremblay,Dr.,Family Medicine,2026-12-14,09:30,10:00
+Amélie,Tremblay,Dr.,Family Medicine,2026-12-14,10:00,10:30
+Marc,Bouchard,Dr.,Cardiology,2026-12-14,10:00,11:00
+Marc,Bouchard,Dr.,Cardiology,2026-12-16,14:00,15:00
+Sophie,Gagnon,Nurse Practitioner,Primary Care,2026-12-15,11:00,11:30
+Sophie,Gagnon,Nurse Practitioner,Primary Care,2026-12-15,11:30,12:00
+Nadia,Haddad,Dr.,Dermatology,2026-12-17,13:00,13:30
+Nadia,Haddad,Dr.,Dermatology,2026-12-17,13:30,14:00
+David,Roy,Dr.,Orthopedics,2026-12-18,08:00,08:45
+David,Roy,Dr.,Orthopedics,2026-12-18,08:45,09:30

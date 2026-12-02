@@ -1,5 +1,4 @@
 import application.Console;
-import application.SampleData;
 import domain.AuthorizedClinicStaff;
 import domain.AvailabilityCsv;
 import domain.Clinic;
@@ -7,6 +6,7 @@ import domain.MedicalService;
 import domain.MedicalSpecialty;
 import domain.Patient;
 import domain.Referral;
+import domain.Resource;
 import domain.TimeSlot;
 import domain.WaitlistEntry;
 import domain.catalog.WaitlistCatalog;
@@ -17,6 +17,7 @@ import domain.catalog.StaffCatalog;
 import domain.catalog.PatientCatalog;
 import domain.catalog.ServiceCatalog;
 import domain.catalog.ReferralCatalog;
+import domain.catalog.ResourceCatalog;
 import domain.catalog.AppointmentCatalog;
 import java.io.IOException;
 import java.sql.SQLException;
@@ -46,18 +47,22 @@ public class App {
         ReferralCatalog referralCatalog = new ReferralCatalog();
         AppointmentCatalog appointmentCatalog = new AppointmentCatalog();
         WaitlistCatalog waitlistCatalog = new WaitlistCatalog();
+        ResourceCatalog resourceCatalog = new ResourceCatalog();
 
         // Everything saved before is loaded back into the catalogs
-        load(database, staffCatalog, specialtyCatalog, patientCatalog, serviceCatalog, referralCatalog, appointmentCatalog, waitlistCatalog);
+        load(database, staffCatalog, specialtyCatalog, patientCatalog, serviceCatalog, referralCatalog, appointmentCatalog,
+                waitlistCatalog, resourceCatalog);
 
         AvailabilityCsv availabilityCsv = new AvailabilityCsv(staffCatalog, patientCatalog, specialtyCatalog, "changeit");
         Console console = new Console(patientCatalog, staffCatalog, specialtyCatalog,
-                serviceCatalog, referralCatalog, appointmentCatalog, availabilityCsv, waitlistCatalog, database);
+                serviceCatalog, referralCatalog, appointmentCatalog, availabilityCsv, waitlistCatalog, resourceCatalog, database);
 
-        // An empty database gets sample records
-        if (staffCatalog.getAll().isEmpty()) {
-            SampleData.load(console);
-            System.out.println("Sample data loaded. Log in as admin 1/admin, professional 2/changeit or patient 100/pw.");
+        // The system comes with a list of predefined resources
+        console.registerPredefinedResources();
+
+        // A new database starts empty: create the first administrator, then import the availabilities from CSV
+        if (!console.hasAdministrator()) {
+            System.out.println("The system is empty. Create the first administrator account to start.");
         }
         new CommandLine(console).run();
         database.close();
@@ -66,9 +71,11 @@ public class App {
     // Each table is loaded after the ones it points to, so every link finds its object
     private static void load(Database database, StaffCatalog staffCatalog, SpecialtyCatalog specialtyCatalog,
                              PatientCatalog patientCatalog, ServiceCatalog serviceCatalog,
-                             ReferralCatalog referralCatalog, AppointmentCatalog appointmentCatalog, WaitlistCatalog waitlistCatalog) throws SQLException {
+                             ReferralCatalog referralCatalog, AppointmentCatalog appointmentCatalog, WaitlistCatalog waitlistCatalog,
+                             ResourceCatalog resourceCatalog) throws SQLException {
         List<MedicalSpecialty> specialties = new SpecialtyMapper(database).findAll();
-        List<MedicalService> services = new MedicalServiceMapper(database).findAll(new ResourceMapper(database).findAll());
+        List<Resource> resources = new ResourceMapper(database).findAll();
+        List<MedicalService> services = new MedicalServiceMapper(database).findAll(resources);
         List<Clinic> clinics = new ClinicMapper(database).findAll();
         List<Patient> patients = new PatientMapper(database).findAll();
         List<AuthorizedClinicStaff> staff = new StaffMapper(database).findAll(specialties, clinics);
@@ -86,6 +93,9 @@ public class App {
 
         for (MedicalSpecialty specialty : specialties) {
             specialtyCatalog.add(specialty);
+        }
+        for (Resource resource : resources) {
+            resourceCatalog.add(resource);
         }
         for (MedicalService service : services) {
             serviceCatalog.add(service);

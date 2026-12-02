@@ -30,17 +30,22 @@ java -cp "out;lib/*" App
 
 IntelliJ: add `lib/` as a library (Project Structure → Libraries), then run `src/App.java`.
 
-Everything is saved in `data/appointment_tracking.db`. The first run fills it with sample data. Delete file to start over.
-
-Three kinds of users can interact with the system: Administrative Staff, Healthcare Professionals and Patients.
-
-### Sample logins
-
-| Role | Name | Id | Password | Notes |
-|---|---|---|---|---|
-| Administrative staff | Sam Desk | `1` | `admin` | |
-| Healthcare professional | Alice Tremblay | `2` | `changeit` | Cardiology, licence `LIC1001` |
-| Patient | Ana Lopez | `100` | `pw` | RAMQ `LOPA90050412`, confirmed Cardiology referral |
+Everything is saved in `data/appointment_tracking.db`. Delete that file to start over.
 
 
-Professionals created by the CSV import get the temporary password `changeit`. 
+**Three kinds of users can interact with the system**: Administrative Staff, Healthcare Professionals and Patients.
+
+### First run/log in as an Administrative Staff
+
+The system starts with nothing in memory:
+
+1. At the login menu, choose **2. Create the first administrator**, then log in with that id.
+2. **4. Import/export CSV → 1. Import availabilities**, and enter `availabilities.csv`
+3. **16. Register medical service** to add services and **5. Register patient** to add patients.
+   A service's required resources are picked from the list of predefined resources (rooms, equipment and human roles such as Nurse), which the system saves on its first run.
+
+### Log in as a HealthCare Professional
+- Use the id listed by the system after Import and the password `changeit`
+
+### Log in as a Patient
+- Use the id and password chosen during Register patient

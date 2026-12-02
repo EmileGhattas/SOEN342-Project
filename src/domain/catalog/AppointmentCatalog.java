@@ -56,7 +56,10 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         }
         MedicalService service = appointment.getMedicalService();
         if (!appointment.getProfessional().getSchedule().canBook(newSlot, service)) {
-            throw new IllegalArgumentException("Choose an available slot with the same professional that fits the service.");
+            if (newSlot != null && newSlot.getDuration().toMinutes() < service.getDuration()) {
+                throw new IllegalArgumentException("The time slot " + newSlot + " is too short for " + service + ".");
+            }
+            throw new IllegalArgumentException("Choose an available slot with the same professional.");
         }
         validateResourceAvailability(service, newSlot, appointment);
         appointment.moveToSlot(newSlot);
