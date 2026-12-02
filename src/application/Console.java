@@ -30,6 +30,7 @@ import domain.catalog.WaitlistCatalog;
 import domain.catalog.AppointmentCatalog;
 import domain.catalog.PatientCatalog;
 import domain.catalog.ReferralCatalog;
+import domain.catalog.ResourceCatalog;
 import domain.catalog.ServiceCatalog;
 import domain.catalog.SpecialtyCatalog;
 import domain.catalog.StaffCatalog;
@@ -72,6 +73,7 @@ public class Console {
     private AppointmentCatalog appointmentCatalog;
     private AvailabilityCsv availabilityCsv;
     private WaitlistCatalog waitlistCatalog;
+    private ResourceCatalog resourceCatalog;
     private User currentUser;
     private HealthcareProfessional currentProfessional;
     private Database database;
@@ -92,12 +94,22 @@ public class Console {
                 availabilityCsv, new WaitlistCatalog(), database);
     }
 
-    // Saves every change to the database
     public Console(PatientCatalog patientCatalog, StaffCatalog staffCatalog,
                    SpecialtyCatalog specialtyCatalog, ServiceCatalog serviceCatalog,
                    ReferralCatalog referralCatalog, AppointmentCatalog appointmentCatalog,
                    AvailabilityCsv availabilityCsv, WaitlistCatalog waitlistCatalog, Database database) {
+        this(patientCatalog, staffCatalog, specialtyCatalog, serviceCatalog, referralCatalog, appointmentCatalog,
+                availabilityCsv, waitlistCatalog, new ResourceCatalog(), database);
+    }
+
+    // Saves every change to the database
+    public Console(PatientCatalog patientCatalog, StaffCatalog staffCatalog,
+                   SpecialtyCatalog specialtyCatalog, ServiceCatalog serviceCatalog,
+                   ReferralCatalog referralCatalog, AppointmentCatalog appointmentCatalog,
+                   AvailabilityCsv availabilityCsv, WaitlistCatalog waitlistCatalog,
+                   ResourceCatalog resourceCatalog, Database database) {
         this.database = database;
+        this.resourceCatalog = resourceCatalog;
         this.waitlistCatalog = Objects.requireNonNull(waitlistCatalog);
         this.patientCatalog = Objects.requireNonNull(patientCatalog);
         this.staffCatalog = Objects.requireNonNull(staffCatalog);
@@ -184,10 +196,21 @@ public class Console {
         return patient;
     }
 
-    // Seeded resources
+    // First run: saves the predefined resources, so services can be registered with them
+    public void registerPredefinedResources() {
+        if (!resourceCatalog.getAll().isEmpty()) {
+            return;
+        }
+        for (Resource resource : ResourceCatalog.predefinedResources()) {
+            registerResource(resource.getType(), resource.getName());
+        }
+    }
+
+    // A room, piece of equipment or human role that services can need
     public Resource registerResource(ResourceType type, String name) {
         if (type == null) throw new IllegalArgumentException("Resource type is required.");
         Resource resource = new Resource(type, requiredText(name, "Resource name"));
+        resourceCatalog.add(resource);
         if (database != null) {
             try {
                 database.begin();
@@ -200,7 +223,12 @@ public class Console {
         return resource;
     }
 
-    // Seeded services
+    // The predefined resources a service can need
+    public List<Resource> getResources() {
+        requireAdmin();
+        return resourceCatalog.getAll();
+    }
+
     public MedicalService registerService(String name, int duration, boolean requiresReferral, Resource... resources) {
         name = requiredText(name, "Service name");
         if (serviceCatalog.findService(name) != null) {
@@ -208,6 +236,9 @@ public class Console {
         }
         MedicalService service = new MedicalService(name, duration, requiresReferral);
         for (Resource resource : resources) {
+            if (!resourceCatalog.getAll().contains(resource)) {
+                throw new IllegalArgumentException("Choose resources from the predefined list.");
+            }
             service.addResource(resource);
         }
         serviceCatalog.add(service);
@@ -597,7 +628,10 @@ public class Console {
             throw new IllegalArgumentException("Medical service not found.");
         }
         if (!professional.getSchedule().canBook(slot, service)) {
-            throw new IllegalArgumentException("The selected time slot is unavailable or cannot fit the service.");
+            if (slot != null && slot.getDuration().toMinutes() < service.getDuration()) {
+                throw new IllegalArgumentException("The time slot " + slot + " is too short for " + service + ".");
+            }
+            throw new IllegalArgumentException("The selected time slot is no longer available.");
         }
         Referral referral = referralCatalog.findRequiredReferral(patient, professional, service);
         if (service.requiresReferral() && referral == null) {
@@ -912,6 +946,12 @@ public class Console {
             // Nothing to do
         }
         return new IllegalStateException("Could not save to the database: " + e.getMessage());
+    }
+
+    // Every healthcare professional, e.g. to show their ids and licences after an import
+    public List<HealthcareProfessional> getProfessionals() {
+        requireAdmin();
+        return staffCatalog.getHealthcareProfessionals();
     }
 
     public int exportAvailabilities(Path target) throws IOException {

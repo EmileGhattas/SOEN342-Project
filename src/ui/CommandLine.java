@@ -15,6 +15,7 @@ import domain.RAMQ;
 import domain.Referral;
 import domain.ReferralPriority;
 import domain.ReferralType;
+import domain.Resource;
 import domain.TimeSlot;
 import domain.HealthcareProfessional;
 import domain.User;
@@ -31,6 +32,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Scanner;
@@ -84,6 +86,9 @@ public class CommandLine {
     private boolean loginMenu() {
         out.println("Not logged in");
         out.println("1. Log in");
+        // Only offered while the system is empty
+        boolean noAdmin = !console.hasAdministrator();
+        if (noAdmin) out.println("2. Create the first administrator");
         out.println("0. Quit");
         String choice = read("Choice: ");
         if (choice.equals("0")) return false;
@@ -91,6 +96,13 @@ public class CommandLine {
             int id = readInt("User id: ");
             console.login(id, readPassword("Password: "));
             out.println("Logged in as " + console.getCurrentUser() + ".");
+        } else if (choice.equals("2") && noAdmin) {
+            int id = readInt("Administrator id: ");
+            String first = read("First name: ");
+            String last = read("Last name: ");
+            String password = readPassword("Password: ");
+            console.registerStaff(id, password, first, last);
+            out.println("Administrator created. Log in with id " + id + ".");
         } else {
             out.println("Unknown choice.");
         }
@@ -195,6 +207,7 @@ public class CommandLine {
         out.println("13. Remove patient from waitlist");
         out.println("14. Change waitlist patient priority");
         out.println("15. Export appointment calendar");
+        out.println("16. Register medical service");
         out.println("L. Log out");
         out.println("0. Quit");
         String choice = read("Choice: ");
@@ -214,6 +227,7 @@ public class CommandLine {
         else if (choice.equals("13")) removeFromWaitlist();
         else if (choice.equals("14")) changeWaitlistPriority();
         else if (choice.equals("15")) exportAppointmentCalendar();
+        else if (choice.equals("16")) registerService();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
@@ -321,6 +335,11 @@ public class CommandLine {
                 source = Path.of("data").resolve(source);
             }
             out.println(console.importAvailabilities(source) + " time slot(s) imported.");
+            // Imported professionals get an id, a licence if the file had none, and the temporary password
+            for (HealthcareProfessional hcp : console.getProfessionals()) {
+                out.println("  id " + hcp.getId() + ", licence " + hcp.getLicenseNumber() + ": "
+                        + hcp.getFullName() + " (" + hcp.getSpecialty() + ")");
+            }
         } else if (choice == 2) {
             Path target = Path.of(read("CSV file to write: "));
             out.println(console.exportAvailabilities(target) + " time slot(s) exported.");
@@ -346,6 +365,31 @@ public class CommandLine {
         if (coverage == 2) insurance = new PrivateInsurance(read("Insurance number: "));
         console.registerPatient(id, password, first, last, birth, phone, insurance);
         out.println("Patient registered with id " + id + ".");
+    }
+
+    private void registerService() {
+        String name = read("Service name: ");
+        int duration = readInt("Duration in minutes: ");
+        boolean referral = yes("Does it require a referral? (y/n): ");
+        // Resources are picked from the predefined list
+        List<Resource> available = console.getResources();
+        for (int i = 0; i < available.size(); i++) {
+            out.println((i + 1) + ". " + available.get(i));
+        }
+        List<Resource> chosen = new ArrayList<>();
+        String numbers = read("Required resources, e.g. 1,9 (blank for none): ");
+        if (!numbers.isEmpty()) {
+            for (String number : numbers.split(",")) {
+                int choice = Integer.parseInt(number.trim());
+                if (choice < 1 || choice > available.size()) throw new IllegalArgumentException("Choose a listed number.");
+                chosen.add(available.get(choice - 1));
+            }
+        }
+        MedicalService service = console.registerService(name, duration, referral, chosen.toArray(new Resource[0]));
+        out.println("Service registered: " + service + (referral ? " - referral required" : ""));
+        for (Resource resource : service.getResources()) {
+            out.println("  needs " + resource);
+        }
     }
 
     private void recordReferral() {

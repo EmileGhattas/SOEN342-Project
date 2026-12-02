@@ -2,25 +2,48 @@
 
 | Artifact | Main Contributors |
 |---|---|
+| **General** | |
 | Domain Model Diagram | Manlai & Nada |
-| Use Case Diagram | Nada & Manlai |
+| Use Case Diagram | All |
 | Class Diagram | Manlai & Nada |
-| Book Appointment Contracts | Manlai |
-| Book Appointment Operations | Manlai |
-| Book Appointment SSD | Emile |
-| Book Appointment Use Case | Nada |
-| Book Appointment Interaction Diagrams | Emile |
-| Issue Prescription Contracts | Nada |
-| Issue Prescription Operations | Manlai |
-| Issue Prescription SSD | Emile |
-| Issue Prescription Use Case | Nada |
-| Issue Prescription Interaction Diagrams | Emile |
-| Register Patient Arrival Contracts | Nada |
-| Register Patient Arrival Operations | Manlai |
-| Register Patient Arrival SSD | Emile |
-| Register Patient Arrival Use Case | Nada |
-| Register Patient Arrival Interaction Diagrams | Emile |
-| Search Availability SSD | Manlai |
-| Make Availability SSD | Manlai
-| Waitlist/Offer/Cancel SSDs | Manlai
-
+| Class Diagram (Console) | Manlai |
+| System Data Model | Nada |
+| OCL Constraints | Nada |
+| **Book Appointment** | |
+| Use Case | Nada |
+| SSD | Emile |
+| Operations | Manlai |
+| Contracts | Manlai |
+| Interaction Diagrams | Emile |
+| **Search Availability** | |
+| Interaction Diagram | Emile |
+| All other diagrams | Manlai |
+| **Issue Prescription** | |
+| Use Case | Nada |
+| SSD | Emile |
+| Operations | Manlai |
+| Contracts | Nada |
+| Interaction Diagrams | Emile |
+| **Register Patient Arrival** | |
+| Use Case | Nada |
+| SSD | Emile |
+| Operations | Manlai |
+| Contracts | Nada |
+| Interaction Diagrams | Emile |
+| **Confirm Appointment** | |
+| All diagrams | Emile |
+| **Issue Referral** | |
+| All diagrams | Emile |
+| **Export Appointment Calendar (iCal)** | |
+| All diagrams | Emile |
+| **Request Placement on Waitlist** | |
+| All diagrams | Manlai |
+| **Offer Appointment** | |
+| All diagrams | Manlai |
+| **Cancel Appointment & Change Waitlist Priority** | |
+| SSDs | Manlai |
+| **Make Availability** | |
+| SSD | Manlai |
+| All other diagrams | Nada |
+| **Login** | |
+| All diagrams | Nada |
