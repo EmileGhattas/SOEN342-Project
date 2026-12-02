@@ -40,6 +40,22 @@ public class Appointment {
         timeSlot.setStatus(SlotStatus.AVAILABLE);
     }
 
+    // The catalog checks scheduling and resource constraints before moving the reservation.
+    public void moveToSlot(TimeSlot newSlot) {
+        if (status != AppointmentStatus.REQUESTED && status != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Only requested or confirmed appointments can be rescheduled.");
+        }
+        if (newSlot == null || newSlot.getProfessional() != professional || !newSlot.isAvailable()) {
+            throw new IllegalArgumentException("Select an available slot with the same professional.");
+        }
+        if (timeSlot.getStatus() != SlotStatus.BOOKED) {
+            throw new IllegalStateException("The original time slot is not booked.");
+        }
+        newSlot.setStatus(SlotStatus.BOOKED);
+        timeSlot.setStatus(SlotStatus.AVAILABLE);
+        timeSlot = newSlot;
+    }
+
     public void setStatus(AppointmentStatus status) {
         this.status = status;
     }

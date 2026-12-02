@@ -99,7 +99,7 @@ public class CommandLine {
         out.println("1. Search availability");
         out.println("2. Request appointment");
         out.println("3. Confirm appointment");
-        out.println("4. Reschedule appointment (todo)");
+        out.println("4. Reschedule appointment");
         out.println("5. Cancel appointment");
         out.println("6. Request placement on waitlist");
         out.println("L. Log out");
@@ -109,7 +109,7 @@ public class CommandLine {
         if (choice.equals("1")) searchSlots();
         else if (choice.equals("2")) bookAppointment();
         else if (choice.equals("3")) confirmAppointment();
-        else if (choice.equals("4")) out.println("Not implemented yet.");
+        else if (choice.equals("4")) rescheduleAppointment();
         else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) placeOnWaitlist((Patient) console.getCurrentUser());
         else if (choice.equalsIgnoreCase("L")) logout();
@@ -122,7 +122,7 @@ public class CommandLine {
         out.println("1. Search availability");
         out.println("2. Request appointment");
         out.println("3. Confirm appointment");
-        out.println("4. Reschedule appointment (todo)");
+        out.println("4. Reschedule appointment");
         out.println("5. Cancel appointment");
         out.println("6. Search patient (todo)");
         out.println("7. Issue referral (todo)");
@@ -134,7 +134,7 @@ public class CommandLine {
         if (choice.equals("1")) searchSlots();
         else if (choice.equals("2")) bookAppointment();
         else if (choice.equals("3")) confirmAppointment();
-        else if (choice.equals("4")) out.println("Not implemented yet.");
+        else if (choice.equals("4")) rescheduleAppointment();
         else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) out.println("Not implemented yet.");
         else if (choice.equals("7")) out.println("Not implemented yet.");
@@ -184,7 +184,7 @@ public class CommandLine {
         out.println("5. Register patient");
         out.println("6. Record external referral");
         out.println("7. Confirm appointment");
-        out.println("8. Reschedule appointment (todo)");
+        out.println("8. Reschedule appointment");
         out.println("9. Cancel appointment");
         out.println("10. Search patient (todo)");
         out.println("11. Register patient arrival");
@@ -202,7 +202,7 @@ public class CommandLine {
         else if (choice.equals("5")) registerPatient();
         else if (choice.equals("6")) recordReferral();
         else if (choice.equals("7")) confirmAppointment();
-        else if (choice.equals("8")) out.println("Not implemented yet.");
+        else if (choice.equals("8")) rescheduleAppointment();
         else if (choice.equals("9")) cancelAppointment();
         else if (choice.equals("10")) out.println("Not implemented yet.");
         else if (choice.equals("11")) registerPatientArrival();
@@ -231,6 +231,34 @@ public class CommandLine {
         Appointment appointment = appointments.get(choice - 1);
         if (!yes("Confirm " + appointment + "? (y/n): ")) return;
         out.println("Appointment confirmed: " + console.confirmAppointment(appointment));
+    }
+
+    private void rescheduleAppointment() {
+        User user = console.getCurrentUser();
+        Patient patient = user instanceof Patient ? (Patient) user : readPatient();
+        if (patient == null) return;
+        List<Appointment> appointments = console.findActiveAppointments(patient);
+        if (appointments.isEmpty()) {
+            out.println("No appointment to reschedule.");
+            return;
+        }
+        for (int i = 0; i < appointments.size(); i++) {
+            out.println((i + 1) + ". " + appointments.get(i));
+        }
+        int choice = readChoice("Appointment to reschedule (0 to go back): ", appointments.size());
+        if (choice == 0) return;
+        Appointment appointment = appointments.get(choice - 1);
+        HealthcareProfessional professional = appointment.getProfessional();
+        out.println("Find a new time with " + professional.getFullName() + ".");
+        List<TimeSlot> slots = console.searchAvailability(professional.getLicenseNumber(), null, readDateRange());
+        slots.removeIf(slot -> slot.getProfessional() != professional);
+        printAvailableSlots(slots);
+        if (slots.isEmpty()) return;
+        int slotChoice = readChoice("New time slot (0 to go back): ", slots.size());
+        if (slotChoice == 0) return;
+        TimeSlot slot = slots.get(slotChoice - 1);
+        if (!yes("Move the appointment to " + slot + "? (y/n): ")) return;
+        out.println("Appointment rescheduled: " + console.rescheduleAppointment(appointment, slot));
     }
 
     private void registerPatientArrival() {
@@ -320,9 +348,18 @@ public class CommandLine {
         String professional = read("Professional name or licence (blank for any): ");
         String specialtyName = read("Specialty (blank for any): ");
         MedicalSpecialty specialty = specialtyName.isEmpty() ? null : console.findSpecialty(specialtyName);
+        List<TimeSlot> slots = console.searchAvailability(professional, specialty, readDateRange());
+        printAvailableSlots(slots);
+        return slots;
+    }
+
+    private DateRange readDateRange() {
         LocalDate start = LocalDate.parse(read("Start date (YYYY-MM-DD): "));
         LocalDate end = LocalDate.parse(read("End date (YYYY-MM-DD): "));
-        List<TimeSlot> slots = console.searchAvailability(professional, specialty, new DateRange(start, end));
+        return new DateRange(start, end);
+    }
+
+    private void printAvailableSlots(List<TimeSlot> slots) {
         if (slots.isEmpty()) out.println("No available time slots match this search.");
         for (int i = 0; i < slots.size(); i++) {
             TimeSlot slot = slots.get(i);
@@ -330,7 +367,6 @@ public class CommandLine {
                     + slot.getProfessional().getLicenseNumber() + ", "
                     + slot.getProfessional().getSpecialty() + ") - " + slot);
         }
-        return slots;
     }
 
     private void bookAppointment() {

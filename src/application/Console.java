@@ -368,6 +368,36 @@ public class Console {
         return appointment;
     }
 
+    public Appointment rescheduleAppointment(Appointment appointment, TimeSlot newSlot) {
+        requireLogin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (currentUser instanceof Patient && appointment.getPatient() != currentUser) {
+            throw new IllegalStateException("Patients can only reschedule their own appointments.");
+        }
+        TimeSlot oldSlot = appointment.getTimeSlot();
+        appointmentCatalog.rescheduleAppointment(appointment, newSlot);
+        if (database == null) return appointment;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).updateTimeSlot(appointment);
+            TimeSlotMapper slots = new TimeSlotMapper(database);
+            slots.update(newSlot);
+            slots.update(oldSlot);
+            log(currentUser, "Rescheduled appointment " + appointment.getId() + " from " + oldSlot + " to " + newSlot);
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) appointment.moveToSlot(oldSlot);
+        }
+        return appointment;
+    }
+
     public Appointment findAppointment(Patient patient) {
         requireAdmin();
         if (patient == null || !patientCatalog.getAll().contains(patient)) {

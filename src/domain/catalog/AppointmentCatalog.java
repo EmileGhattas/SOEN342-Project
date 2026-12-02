@@ -40,16 +40,7 @@ public class AppointmentCatalog extends Catalog<Appointment> {
             throw new IllegalArgumentException("The referral must be confirmed and match the patient and specialty.");
         }
 
-        // No resources may be double booked
-        for (Appointment existing : appointments) {
-            if (existing.getStatus() != AppointmentStatus.CANCELLED && existing.getTimeSlot().overlaps(slot)) {
-                for (Resource resource : service.getResources()) {
-                    if (existing.getMedicalService().getResources().contains(resource)) {
-                        throw new IllegalArgumentException("Resource " + resource + " is already booked at " + slot + ".");
-                    }
-                }
-            }
-        }
+        validateResourceAvailability(service, slot, null);
         Appointment appointment = new Appointment(patient, hcp, slot, service);
         if (ref != null) {
             appointment.setReferral(ref);
@@ -58,6 +49,33 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         slot.setStatus(SlotStatus.BOOKED);
         add(appointment);
         return appointment;
+    }
+
+    public void rescheduleAppointment(Appointment appointment, TimeSlot newSlot) {
+        if (!appointments.contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        MedicalService service = appointment.getMedicalService();
+        if (!appointment.getProfessional().getSchedule().canBook(newSlot, service)) {
+            throw new IllegalArgumentException("Choose an available slot with the same professional that fits the service.");
+        }
+        validateResourceAvailability(service, newSlot, appointment);
+        appointment.moveToSlot(newSlot);
+    }
+
+    // New bookings check every appointment; rescheduling skips the one being moved.
+    private void validateResourceAvailability(MedicalService service, TimeSlot slot, Appointment excludedAppointment) {
+        for (Appointment existing : appointments) {
+            if (existing == excludedAppointment || existing.getStatus() == AppointmentStatus.CANCELLED
+                    || !existing.getTimeSlot().overlaps(slot)) {
+                continue;
+            }
+            for (Resource resource : service.getResources()) {
+                if (existing.getMedicalService().getResources().contains(resource)) {
+                    throw new IllegalArgumentException("Resource " + resource + " is already booked at " + slot + ".");
+                }
+            }
+        }
     }
 
     public Appointment findAppointment(int id) {
