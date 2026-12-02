@@ -251,6 +251,41 @@ public class Console {
         return referral;
     }
 
+    public Referral issueReferral(Patient patient, MedicalSpecialty specialty, HealthcareProfessional professional,
+                                  String reason, ReferralPriority priority, ReferralType type) {
+        HealthcareProfessional issuer = requireProfessional();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        if (specialty != null && !specialtyCatalog.getAll().contains(specialty)) {
+            throw new IllegalArgumentException("Specialty not found.");
+        }
+        if (professional != null && !staffCatalog.getAll().contains(professional)) {
+            throw new IllegalArgumentException("Requested professional not found.");
+        }
+        if (priority == null || type == null) {
+            throw new IllegalArgumentException("Referral priority and type are required.");
+        }
+        Referral referral = new Referral(requiredText(reason, "Clinical reason"), priority, type,
+                patient, specialty, professional, issuer);
+        if (professional != null && !referral.matchesTarget(professional)) {
+            throw new IllegalArgumentException("The requested professional does not match the selected specialty.");
+        }
+        referral.setStatus(ReferralStatus.CONFIRMED);
+        if (database != null) {
+            try {
+                database.begin();
+                new ReferralMapper(database).insert(referral);
+                log(issuer, "Issued referral " + referral.getId() + " for patient " + patient.getId());
+                database.commit();
+            } catch (SQLException e) {
+                throw saveFailed(e);
+            }
+        }
+        referralCatalog.add(referral);
+        return referral;
+    }
+
     public List<MedicalService> getServices() {
         requireLogin();
         return serviceCatalog.getAll();
@@ -520,7 +555,7 @@ public class Console {
         }
         Referral referral = referralCatalog.findRequiredReferral(patient, professional, service);
         if (service.requiresReferral() && referral == null) {
-            throw new IllegalArgumentException("No confirmed referral matches this patient and specialty.");
+            throw new IllegalArgumentException("No confirmed referral matches this patient and the selected professional.");
         }
         return appointmentCatalog.createAppointment(patient, professional, slot, service, referral);
     }

@@ -35,9 +35,8 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         }
         if (ref != null && (ref.getPatient() != patient
                 || ref.getStatus() != ReferralStatus.CONFIRMED
-                || ref.getSpecialty() == null || hcp.getSpecialty() == null
-                || !ref.getSpecialty().getName().equalsIgnoreCase(hcp.getSpecialty().getName()))) {
-            throw new IllegalArgumentException("The referral must be confirmed and match the patient and specialty.");
+                || !ref.matchesTarget(hcp))) {
+            throw new IllegalArgumentException("The referral must be confirmed and match the patient and the selected professional.");
         }
 
         validateResourceAvailability(service, slot, null);

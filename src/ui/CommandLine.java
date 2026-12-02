@@ -125,7 +125,7 @@ public class CommandLine {
         out.println("4. Reschedule appointment");
         out.println("5. Cancel appointment");
         out.println("6. Search patient (todo)");
-        out.println("7. Issue referral (todo)");
+        out.println("7. Issue referral");
         out.println("8. Record clinical information");
         out.println("L. Log out");
         out.println("0. Quit");
@@ -137,7 +137,7 @@ public class CommandLine {
         else if (choice.equals("4")) rescheduleAppointment();
         else if (choice.equals("5")) cancelAppointment();
         else if (choice.equals("6")) out.println("Not implemented yet.");
-        else if (choice.equals("7")) out.println("Not implemented yet.");
+        else if (choice.equals("7")) issueReferral();
         else if (choice.equals("8")) recordClinicalInformation();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
@@ -320,16 +320,43 @@ public class CommandLine {
         String name = read("Referring physician name: ");
         String licence = read("Referring physician licence: ");
         String reason = read("Clinical reason: ");
-        out.println("Priority: 1. Routine, 2. Semi-urgent, 3. Urgent");
-        int priority = readChoice("Priority (0 to cancel): ", 3);
-        if (priority == 0) return;
-        out.println("Type: 1. Specialist, 2. Follow up");
-        int type = readChoice("Type (0 to cancel): ", 2);
-        if (type == 0) return;
+        ReferralPriority priority = readReferralPriority();
+        if (priority == null) return;
+        ReferralType type = readReferralType();
+        if (type == null) return;
         Referral referral = console.recordReferral(patient, specialty, new ExternalPhysician(licence, name),
-                reason, ReferralPriority.values()[priority - 1], ReferralType.values()[type - 1],
+                reason, priority, type,
                 yes("Is the received referral confirmed? (y/n): "));
         out.println("Referral recorded: " + referral);
+    }
+
+    private void issueReferral() {
+        Patient patient = readPatient();
+        if (patient == null) return;
+        out.println("Refer to: 1. Specialty, 2. Healthcare professional, 0. Cancel");
+        int target = readChoice("Referral target: ", 2);
+        if (target == 0) return;
+        MedicalSpecialty specialty = target == 1 ? console.findSpecialty(read("Requested specialty: ")) : null;
+        HealthcareProfessional professional = target == 2
+                ? console.findProfessional(read("Requested professional's licence: ")) : null;
+        String reason = read("Clinical reason: ");
+        ReferralPriority priority = readReferralPriority();
+        if (priority == null) return;
+        ReferralType type = readReferralType();
+        if (type == null || !yes("Issue this referral? (y/n): ")) return;
+        out.println("Referral issued: " + console.issueReferral(patient, specialty, professional, reason, priority, type));
+    }
+
+    private ReferralPriority readReferralPriority() {
+        out.println("Priority: 1. Routine, 2. Semi-urgent, 3. Urgent");
+        int choice = readChoice("Priority (0 to cancel): ", 3);
+        return choice == 0 ? null : ReferralPriority.values()[choice - 1];
+    }
+
+    private ReferralType readReferralType() {
+        out.println("Type: 1. Specialist, 2. Follow up");
+        int choice = readChoice("Type (0 to cancel): ", 2);
+        return choice == 0 ? null : ReferralType.values()[choice - 1];
     }
 
     private Patient readPatient() {
