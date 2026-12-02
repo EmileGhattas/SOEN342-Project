@@ -1,5 +1,7 @@
 package application;
 
+import calendar.CalendarEvent;
+import calendar.CalendarExportGateway;
 import domain.RecurrencePattern;
 import domain.AvailabilityCsv;
 import domain.Appointment;
@@ -32,12 +34,15 @@ import domain.catalog.ServiceCatalog;
 import domain.catalog.SpecialtyCatalog;
 import domain.catalog.StaffCatalog;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.sql.SQLException;
@@ -251,6 +256,41 @@ public class Console {
         return referral;
     }
 
+    public Referral issueReferral(Patient patient, MedicalSpecialty specialty, HealthcareProfessional professional,
+                                  String reason, ReferralPriority priority, ReferralType type) {
+        HealthcareProfessional issuer = requireProfessional();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        if (specialty != null && !specialtyCatalog.getAll().contains(specialty)) {
+            throw new IllegalArgumentException("Specialty not found.");
+        }
+        if (professional != null && !staffCatalog.getAll().contains(professional)) {
+            throw new IllegalArgumentException("Requested professional not found.");
+        }
+        if (priority == null || type == null) {
+            throw new IllegalArgumentException("Referral priority and type are required.");
+        }
+        Referral referral = new Referral(requiredText(reason, "Clinical reason"), priority, type,
+                patient, specialty, professional, issuer);
+        if (professional != null && !referral.matchesTarget(professional)) {
+            throw new IllegalArgumentException("The requested professional does not match the selected specialty.");
+        }
+        referral.setStatus(ReferralStatus.CONFIRMED);
+        if (database != null) {
+            try {
+                database.begin();
+                new ReferralMapper(database).insert(referral);
+                log(issuer, "Issued referral " + referral.getId() + " for patient " + patient.getId());
+                database.commit();
+            } catch (SQLException e) {
+                throw saveFailed(e);
+            }
+        }
+        referralCatalog.add(referral);
+        return referral;
+    }
+
     public List<MedicalService> getServices() {
         requireLogin();
         return serviceCatalog.getAll();
@@ -325,6 +365,163 @@ public class Console {
             }
         }
         return appointment;
+    }
+
+    public List<Appointment> findAppointmentsToConfirm(Patient patient) {
+        requireLogin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        List<Appointment> requested = findActiveAppointments(patient);
+        requested.removeIf(appointment -> appointment.getStatus() != AppointmentStatus.REQUESTED);
+        return requested;
+    }
+
+    public Appointment confirmAppointment(Appointment appointment) {
+        requireLogin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (currentUser instanceof Patient && appointment.getPatient() != currentUser) {
+            throw new IllegalStateException("Patients can only confirm their own appointments.");
+        }
+        if (appointment.getStatus() != AppointmentStatus.REQUESTED) {
+            throw new IllegalStateException("Only requested appointments can be confirmed.");
+        }
+
+        // The request already reserved the slot and resources.
+        appointment.setStatus(AppointmentStatus.CONFIRMED);
+        if (database == null) return appointment;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).update(appointment);
+            log(currentUser, "Confirmed appointment " + appointment.getId());
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) appointment.setStatus(AppointmentStatus.REQUESTED);
+        }
+        return appointment;
+    }
+
+    public Appointment rescheduleAppointment(Appointment appointment, TimeSlot newSlot) {
+        requireLogin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (currentUser instanceof Patient && appointment.getPatient() != currentUser) {
+            throw new IllegalStateException("Patients can only reschedule their own appointments.");
+        }
+        TimeSlot oldSlot = appointment.getTimeSlot();
+        appointmentCatalog.rescheduleAppointment(appointment, newSlot);
+        if (database == null) return appointment;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).updateTimeSlot(appointment);
+            TimeSlotMapper slots = new TimeSlotMapper(database);
+            slots.update(newSlot);
+            slots.update(oldSlot);
+            log(currentUser, "Rescheduled appointment " + appointment.getId() + " from " + oldSlot + " to " + newSlot);
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) appointment.moveToSlot(oldSlot);
+        }
+        return appointment;
+    }
+
+    public int exportCalendar(HealthcareProfessional professional, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (professional == null || !staffCatalog.getAll().contains(professional)) {
+            throw new IllegalArgumentException("Healthcare professional not found.");
+        }
+        return writeCalendar(appointment -> appointment.getProfessional() == professional, startDate, target);
+    }
+
+    public int exportCalendar(Patient patient, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        return writeCalendar(appointment -> appointment.getPatient() == patient, startDate, target);
+    }
+
+    public int exportCalendar(ReferralType referralType, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (referralType == null) {
+            throw new IllegalArgumentException("Referral type is required.");
+        }
+        return writeCalendar(appointment -> appointment.getReferral() != null
+                && appointment.getReferral().getType() == referralType, startDate, target);
+    }
+
+    private int writeCalendar(Predicate<Appointment> matches, LocalDate startDate, Path target) throws IOException {
+        LocalDate from = startDate == null ? LocalDate.now(CalendarExportGateway.CLINIC_ZONE) : startDate;
+        List<CalendarEvent> events = new ArrayList<>();
+        for (Appointment appointment : appointmentCatalog.findCalendarAppointments(from)) {
+            if (!matches.test(appointment)) continue;
+            TimeSlot slot = appointment.getTimeSlot();
+            String key = "soen342-appointment:" + appointment.getId();
+            UUID uid = appointment.getId() > 0 ? UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8))
+                    : UUID.randomUUID();
+            events.add(new CalendarEvent(uid + "@soen342.local",
+                    slot.getDate().atTime(slot.getStartTime()), slot.getDate().atTime(slot.getEndTime())));
+        }
+        if (!events.isEmpty()) new CalendarExportGateway().write(events, target);
+        return events.size();
+    }
+
+    public Appointment findAppointment(Patient patient) {
+        requireAdmin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        return appointmentCatalog.findAppointment(patient, LocalDate.now());
+    }
+
+    public void registerPatientArrival(Appointment appointment, LocalTime arrivalTime) {
+        requireAdmin();
+        if (appointment == null || !appointmentCatalog.getAll().contains(appointment)) {
+            throw new IllegalArgumentException("Appointment not found.");
+        }
+        if (!appointment.getTimeSlot().getDate().equals(LocalDate.now())) {
+            throw new IllegalArgumentException("Arrival can only be recorded on the appointment day.");
+        }
+        AppointmentStatus previousStatus = appointment.getStatus();
+        if (previousStatus != AppointmentStatus.REQUESTED && previousStatus != AppointmentStatus.CONFIRMED) {
+            throw new IllegalStateException("Cannot record arrival for an appointment with status " + previousStatus + ".");
+        }
+        if (arrivalTime == null) {
+            throw new IllegalArgumentException("Arrival time is required.");
+        }
+        LocalTime previousArrival = appointment.getArrivalTime();
+        appointment.setArrivalTime(arrivalTime);
+        appointment.setStatus(AppointmentStatus.ARRIVED);
+        if (database == null) return;
+
+        boolean saved = false;
+        try {
+            database.begin();
+            new AppointmentMapper(database).update(appointment);
+            log(currentUser, "Recorded arrival for appointment " + appointment.getId());
+            database.commit();
+            saved = true;
+        } catch (SQLException e) {
+            throw saveFailed(e);
+        } finally {
+            if (!saved) {
+                appointment.setArrivalTime(previousArrival);
+                appointment.setStatus(previousStatus);
+            }
+        }
     }
 
     // Record Clinical Information step 1: the logged in professional's appointments whose patient has arrived
@@ -404,7 +601,7 @@ public class Console {
         }
         Referral referral = referralCatalog.findRequiredReferral(patient, professional, service);
         if (service.requiresReferral() && referral == null) {
-            throw new IllegalArgumentException("No confirmed referral matches this patient and specialty.");
+            throw new IllegalArgumentException("No confirmed referral matches this patient and the selected professional.");
         }
         return appointmentCatalog.createAppointment(patient, professional, slot, service, referral);
     }

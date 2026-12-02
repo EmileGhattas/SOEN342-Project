@@ -26,9 +26,7 @@ public class ReferralCatalog extends Catalog<Referral> {
         for (Referral referral : referrals) {
             if (referral.getPatient() == patient
                     && referral.getStatus() == ReferralStatus.CONFIRMED
-                    && referral.getSpecialty() != null
-                    && hcp.getSpecialty() != null
-                    && referral.getSpecialty().getName().equalsIgnoreCase(hcp.getSpecialty().getName())) {
+                    && referral.matchesTarget(hcp)) {
                 return referral;
             }
         }

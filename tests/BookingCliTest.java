@@ -9,39 +9,45 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Scanner;
 
 public class BookingCliTest {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        fullBookingFromEmptyStartup();
+        fullBookingFromAdminLogin();
         cancellationAndErrors();
         referralAndInsuranceSetup();
         Fixture passwords = new Fixture();
-        String passwordOutput = passwords.run(lines("3", "1", "8", "Test", "Staff", " spaced password ", "0",
-                "4", "8", " spaced password ", "0"));
+        passwords.console.registerStaff(8, " spaced password ", "Test", "Staff");
+        String passwordOutput = passwords.run(lines("1", "8", " spaced password ", "0"));
         check(passwords.console.getCurrentUser() != null && passwords.console.getCurrentUser().getId() == 8,
-                "CLI setup and login preserve password spaces");
+                "CLI login preserves password spaces");
         check(!passwordOutput.contains(" spaced password "), "Password input is not printed in program output");
         System.out.println("BookingCliTest: " + checks + " checks passed");
     }
 
-    private static void fullBookingFromEmptyStartup() throws Exception {
+    private static void fullBookingFromAdminLogin() throws Exception {
         Fixture f = new Fixture();
+        f.console.registerStaff(2, "setup-secret-123", "Test", "Staff");
+        f.console.registerService("Visit", 30, false);
+        Path source = Files.createTempFile("soen342-availability-", ".csv");
         Path exported = Files.createTempFile("soen342-cli-", ".csv");
         try {
+            Files.write(source, List.of(
+                    "First Name,Last Name,Title,License Number,Specialty,Date,Start,End,Status",
+                    "Alice,Tremblay,Dr.,LIC1001,Cardiology,2026-12-01,09:00,09:30,AVAILABLE",
+                    "Alice,Tremblay,Dr.,LIC1001,Cardiology,2026-12-01,09:30,10:00,BOOKED"));
             String output = f.run(lines(
-                    "3", "1", "2", "Test", "Staff", "setup-secret-123", "0",
-                    "4", "2", "setup-secret-123",
-                    "1", "data/availabilities.csv",
-                    "3", "2", "10", "Pat", "One", "patient-secret-123", "2000-01-01", "555", "0",
-                    "3", "Visit", "30", "n", "0",
-                    "6", "1", "10", "1", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01", "1", "y",
-                    "5", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01",
-                    "6", "1", "10", "1", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01", "n",
-                    "2", exported.toString(), "8", "6", "0"));
-            check(output.contains("6 time slot(s) imported."), "CLI imports supplied availability");
+                    "1", "2", "setup-secret-123",
+                    "4", "1", source.toString(),
+                    "5", "10", "Pat", "One", "patient-secret-123", "2000-01-01", "555", "0",
+                    "2", "1", "10", "1", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01", "1", "y",
+                    "1", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01",
+                    "2", "1", "10", "1", "LIC1001", "Cardiology", "2026-12-01", "2026-12-01", "n",
+                    "4", "2", exported.toString(), "L", "2", "0"));
+            check(output.contains("2 time slot(s) imported."), "CLI imports supplied availability");
             check(output.contains("Patient registered with id 10."), "CLI registers uninsured patient");
             check(output.contains("Appointment requested:") && output.contains("[REQUESTED]"),
                     "CLI confirms Requested appointment");
@@ -51,74 +57,76 @@ public class BookingCliTest {
                     "CLI selects the entered patient");
             check(appointment.getTimeSlot().getStatus() == SlotStatus.BOOKED, "CLI reserves selected slot");
             check(output.contains("No available time slots match this search."), "Booked slot is absent from later searches");
-            check(output.contains("6 time slot(s) exported."), "CSV export remains available");
-            check(Files.readAllLines(exported).size() == 7, "Export contains header and all six slots");
+            check(output.contains("2 time slot(s) exported."), "CSV export remains available");
+            check(Files.readAllLines(exported).size() == 3, "Export contains header and both slots");
             long booked = Files.readAllLines(exported).stream().filter(row -> row.endsWith(",BOOKED")).count();
             check(booked == 2, "Export keeps the originally booked slot and the new booking");
-            check(output.contains("Log in as clinic staff first."), "Logout protects the next booking");
+            check(f.console.getCurrentUser() == null && output.contains("Unknown choice."),
+                    "Booking is unavailable after logout");
             check(!output.contains("setup-secret-123") && !output.contains("patient-secret-123"),
                     "CLI output does not print password values");
             Fixture fresh = new Fixture();
             check(fresh.staff.getAll().isEmpty() && fresh.patients.getAll().isEmpty()
-                    && fresh.appointments.getAll().isEmpty(), "A new application starts empty again");
+                    && fresh.appointments.getAll().isEmpty(), "A new in-memory fixture starts empty");
         } finally {
+            Files.deleteIfExists(source);
             Files.deleteIfExists(exported);
         }
     }
 
     private static void cancellationAndErrors() {
         Fixture f = Fixture.ready();
-        String patient = lines("6", "1", "10", "0", "0");
+        String patient = lines("2", "1", "10", "0", "0");
         check(!f.run(patient).contains("Appointment requested:"), "Cancelling service selection does not book");
-        String slotCancel = lines("6", "1", "10", "1", "LIC1", "", "2026-12-01", "2026-12-01", "0", "0");
+        String slotCancel = lines("2", "1", "10", "1", "LIC1", "", "2026-12-01", "2026-12-01", "0", "0");
         check(!f.run(slotCancel).contains("Appointment requested:"), "Cancelling slot selection does not book");
-        String no = lines("6", "1", "10", "1", "LIC1", "", "2026-12-01", "2026-12-01", "1", "n", "0");
+        String no = lines("2", "1", "10", "1", "LIC1", "", "2026-12-01", "2026-12-01", "1", "n", "0");
         check(f.run(no).contains("Booking cancelled."), "Declining final confirmation cancels");
         check(f.slot.isAvailable() && f.appointments.getAll().isEmpty(), "Cancelled flows leave state unchanged");
-        check(f.run(lines("6", "1", "999", "0")).contains("Patient not found."), "Missing patient has clear feedback");
-        check(f.run(lines("6", "1", "10", "99", "0")).contains("Choose a listed number."),
+        check(f.run(lines("2", "1", "999", "0")).contains("Patient not found."), "Missing patient has clear feedback");
+        check(f.run(lines("2", "1", "10", "99", "0")).contains("Choose a listed number."),
                 "Invalid service index is handled");
-        check(f.run(lines("5", "", "Unknown specialty", "0")).contains("Specialty not found:"),
+        check(f.run(lines("1", "", "Unknown specialty", "0")).contains("Specialty not found:"),
                 "Unknown specialty does not silently search all specialties");
-        check(f.run(lines("5", "", "", "2026-12-02", "2026-12-01", "0")).contains("is before start date"),
+        check(f.run(lines("1", "", "", "2026-12-02", "2026-12-01", "0")).contains("is before start date"),
                 "Reversed date range is handled");
-        check(f.run(lines("5", "", "", "bad-date", "0")).contains("Enter dates as YYYY-MM-DD"),
+        check(f.run(lines("1", "", "", "bad-date", "0")).contains("Enter dates as YYYY-MM-DD"),
                 "Malformed date is handled");
-        check(f.run(lines("6", "1", "not-a-number", "0")).contains("Enter a whole number."),
+        check(f.run(lines("2", "1", "not-a-number", "0")).contains("Enter a whole number."),
                 "Malformed number is handled");
-        check(f.run(lines("1", "missing-soen342-input.csv", "0")).contains("File not found:"),
+        check(f.run(lines("4", "1", "missing-soen342-input.csv", "0")).contains("File not found:"),
                 "Missing CSV does not crash the CLI");
         f.console.registerService("Long visit", 60, false);
-        String longVisit = lines("6", "1", "10", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
+        String longVisit = lines("2", "1", "10", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
         check(f.run(longVisit).contains("cannot fit the service"), "Too-short slot is rejected through CLI");
         check(f.slot.isAvailable() && f.appointments.getAll().isEmpty(), "Rejected input does not reserve a slot");
         check(f.run("").contains("Input closed."), "EOF at menu exits cleanly");
-        check(new Fixture().run(lines("3", "1", "9", "Partial")).contains("Input closed."),
-                "EOF during setup exits cleanly");
-        check(new Fixture().run(lines("5", "0")).contains("Log in as clinic staff first."),
-                "Search requires staff login");
+        check(f.run(lines("5", "9", "Partial")).contains("Input closed."),
+                "EOF during patient registration exits cleanly");
+        check(new Fixture().run(lines("2", "0")).contains("Unknown choice."),
+                "The logged-out menu cannot book");
     }
 
     private static void referralAndInsuranceSetup() {
         Fixture f = Fixture.ready();
-        String registrations = lines("3",
-                "2", "11", "Ramq", "Patient", "pw", "2000-01-01", "555", "1", "RAMQ123",
-                "2", "12", "Private", "Patient", "pw", "2000-01-01", "555", "2", "PRIVATE123", "0", "0");
+        String registrations = lines(
+                "5", "11", "Ramq", "Patient", "pw", "2000-01-01", "555", "1", "RAMQ123",
+                "5", "12", "Private", "Patient", "pw", "2000-01-01", "555", "2", "PRIVATE123", "0");
         f.run(registrations);
         check(f.console.searchPatient("RAMQ123").getId() == 11, "RAMQ setup lookup works");
         check(f.console.searchPatient("PRIVATE123").getInsurances().get(0) instanceof PrivateInsurance,
                 "Private insurance setup keeps coverage type");
         f.console.registerService("Specialist visit", 30, true);
-        String pending = lines("3", "4", "1", "10", "Cardiology", "External Doctor", "EXT1", "Consultation",
-                "1", "1", "n", "0",
-                "6", "1", "10", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
+        String pending = lines("6", "1", "10", "Cardiology", "External Doctor", "EXT1", "Consultation",
+                "1", "1", "n",
+                "2", "1", "10", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
         String output = f.run(pending);
         check(output.contains("Referral recorded:") && output.contains("[REQUESTED]"), "Unconfirmed referral is recorded");
         check(output.contains("No confirmed referral matches"), "Unconfirmed referral cannot authorize a booking");
         check(f.slot.isAvailable() && f.appointments.getAll().isEmpty(), "Referral rejection preserves state");
-        String confirmed = lines("3", "4", "2", "RAMQ123", "Cardiology", "External Doctor", "EXT1", "Consultation",
-                "3", "1", "y", "0",
-                "6", "2", "RAMQ123", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
+        String confirmed = lines("6", "2", "RAMQ123", "Cardiology", "External Doctor", "EXT1", "Consultation",
+                "3", "1", "y",
+                "2", "2", "RAMQ123", "2", "LIC1", "", "2026-12-01", "2026-12-01", "1", "y", "0");
         check(f.run(confirmed).contains("Appointment requested:"), "Insurance lookup and confirmed-referral booking work");
         Appointment a = f.appointments.getAll().get(0);
         check(a.getPatient().getId() == 11 && a.getReferral().getPriority() == ReferralPriority.URGENT,

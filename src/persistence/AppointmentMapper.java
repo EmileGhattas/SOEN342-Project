@@ -51,6 +51,17 @@ public class AppointmentMapper extends Mapper {
         }
     }
 
+    public void updateTimeSlot(Appointment appointment) throws SQLException {
+        String sql = "UPDATE Appointment SET timeSlotId = ? WHERE id = ?";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setInt(1, appointment.getTimeSlot().getId());
+            ps.setInt(2, appointment.getId());
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("Appointment " + appointment.getId() + " could not be updated.");
+            }
+        }
+    }
+
     public List<Appointment> findAll(List<Patient> patients, List<AuthorizedClinicStaff> staff, List<TimeSlot> slots,
                                      List<MedicalService> services, List<Referral> referrals) throws SQLException {
         List<Appointment> appointments = new ArrayList<>();

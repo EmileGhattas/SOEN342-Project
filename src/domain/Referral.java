@@ -1,6 +1,6 @@
 package domain;
 
-// A patient's referral to a specialty, requested by either a clinic professional or an external physician
+// A patient's referral to a specialty or professional, from a clinic professional or external physician
 public class Referral {
     private int id;
     private String clinicalReason;
@@ -105,8 +105,20 @@ public class Referral {
         return consultation;
     }
 
+    public boolean matchesTarget(HealthcareProfessional professional) {
+        if (professional == null || (requestedProfessional != null && requestedProfessional != professional)) {
+            return false;
+        }
+        if (specialty == null) {
+            return requestedProfessional != null;
+        }
+        return professional.getSpecialty() != null
+                && specialty.getName().equalsIgnoreCase(professional.getSpecialty().getName());
+    }
+
     @Override
     public String toString() {
-        return type + " referral to " + specialty + " [" + status + "]";
+        String target = requestedProfessional == null ? specialty.getName() : requestedProfessional.getFullName();
+        return type + " referral to " + target + " [" + status + "]";
     }
 }
