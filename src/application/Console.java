@@ -1,5 +1,7 @@
 package application;
 
+import calendar.CalendarEvent;
+import calendar.CalendarExportGateway;
 import domain.RecurrencePattern;
 import domain.AvailabilityCsv;
 import domain.Appointment;
@@ -32,12 +34,15 @@ import domain.catalog.ServiceCatalog;
 import domain.catalog.SpecialtyCatalog;
 import domain.catalog.StaffCatalog;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
 import java.time.Duration;
 import java.time.LocalTime;
 import java.sql.SQLException;
@@ -431,6 +436,47 @@ public class Console {
             if (!saved) appointment.moveToSlot(oldSlot);
         }
         return appointment;
+    }
+
+    public int exportCalendar(HealthcareProfessional professional, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (professional == null || !staffCatalog.getAll().contains(professional)) {
+            throw new IllegalArgumentException("Healthcare professional not found.");
+        }
+        return writeCalendar(appointment -> appointment.getProfessional() == professional, startDate, target);
+    }
+
+    public int exportCalendar(Patient patient, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (patient == null || !patientCatalog.getAll().contains(patient)) {
+            throw new IllegalArgumentException("Patient not found.");
+        }
+        return writeCalendar(appointment -> appointment.getPatient() == patient, startDate, target);
+    }
+
+    public int exportCalendar(ReferralType referralType, LocalDate startDate, Path target) throws IOException {
+        requireAdmin();
+        if (referralType == null) {
+            throw new IllegalArgumentException("Referral type is required.");
+        }
+        return writeCalendar(appointment -> appointment.getReferral() != null
+                && appointment.getReferral().getType() == referralType, startDate, target);
+    }
+
+    private int writeCalendar(Predicate<Appointment> matches, LocalDate startDate, Path target) throws IOException {
+        LocalDate from = startDate == null ? LocalDate.now(CalendarExportGateway.CLINIC_ZONE) : startDate;
+        List<CalendarEvent> events = new ArrayList<>();
+        for (Appointment appointment : appointmentCatalog.findCalendarAppointments(from)) {
+            if (!matches.test(appointment)) continue;
+            TimeSlot slot = appointment.getTimeSlot();
+            String key = "soen342-appointment:" + appointment.getId();
+            UUID uid = appointment.getId() > 0 ? UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8))
+                    : UUID.randomUUID();
+            events.add(new CalendarEvent(uid + "@soen342.local",
+                    slot.getDate().atTime(slot.getStartTime()), slot.getDate().atTime(slot.getEndTime())));
+        }
+        if (!events.isEmpty()) new CalendarExportGateway().write(events, target);
+        return events.size();
     }
 
     public Appointment findAppointment(Patient patient) {

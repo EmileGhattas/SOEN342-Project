@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.LocalTime;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -69,6 +70,8 @@ public class CommandLine {
                 out.println("Enter dates as YYYY-MM-DD and times as HH:MM, using valid calendar dates and times.");
             } catch (NoSuchFileException e) {
                 out.println("File not found: " + Path.of(e.getFile()).toAbsolutePath());
+            } catch (FileAlreadyExistsException e) {
+                out.println("That file already exists. Choose a different filename.");
             } catch (IOException e) {
                 out.println("Could not access file: " + e.getMessage());
             } catch (RuntimeException e) {
@@ -191,6 +194,7 @@ public class CommandLine {
         out.println("12. Offer appointment");
         out.println("13. Remove patient from waitlist");
         out.println("14. Change waitlist patient priority");
+        out.println("15. Export appointment calendar");
         out.println("L. Log out");
         out.println("0. Quit");
         String choice = read("Choice: ");
@@ -209,9 +213,40 @@ public class CommandLine {
         else if (choice.equals("12")) offerAppointment();
         else if (choice.equals("13")) removeFromWaitlist();
         else if (choice.equals("14")) changeWaitlistPriority();
+        else if (choice.equals("15")) exportAppointmentCalendar();
         else if (choice.equalsIgnoreCase("L")) logout();
         else out.println("Unknown choice.");
         return true;
+    }
+
+    private void exportAppointmentCalendar() throws IOException {
+        out.println("Export by: 1. Healthcare professional, 2. Patient, 3. Referral type, 0. Cancel");
+        int filter = readChoice("Export by: ", 3);
+        if (filter == 0) return;
+
+        HealthcareProfessional professional = null;
+        Patient patient = null;
+        ReferralType referralType = null;
+        if (filter == 1) {
+            professional = console.findProfessional(read("Professional's licence: "));
+        } else if (filter == 2) {
+            patient = readPatient();
+            if (patient == null) return;
+        } else {
+            referralType = readReferralType();
+            if (referralType == null) return;
+        }
+        String start = read("Start date (YYYY-MM-DD, blank for today): ");
+        LocalDate startDate = start.isEmpty() ? null : LocalDate.parse(start);
+        String filename = read("Output .ics filename (blank to cancel): ");
+        if (filename.isEmpty()) return;
+        Path target = Path.of(filename);
+        int exported;
+        if (filter == 1) exported = console.exportCalendar(professional, startDate, target);
+        else if (filter == 2) exported = console.exportCalendar(patient, startDate, target);
+        else exported = console.exportCalendar(referralType, startDate, target);
+        if (exported == 0) out.println("No matching booked appointments.");
+        else out.println(exported + " appointment(s) exported to " + target + ".");
     }
 
     private void confirmAppointment() {

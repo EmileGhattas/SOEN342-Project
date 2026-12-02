@@ -99,6 +99,21 @@ public class AppointmentCatalog extends Catalog<Appointment> {
         return active;
     }
 
+    public List<Appointment> findCalendarAppointments(LocalDate startDate) {
+        List<Appointment> booked = new ArrayList<>();
+        for (Appointment appointment : appointments) {
+            TimeSlot slot = appointment.getTimeSlot();
+            if (appointment.getStatus() != AppointmentStatus.CANCELLED
+                    && slot.getStatus() == SlotStatus.BOOKED && !slot.getDate().isBefore(startDate)) {
+                booked.add(appointment);
+            }
+        }
+        booked.sort(Comparator.comparing((Appointment appointment) -> appointment.getTimeSlot().getDate())
+                .thenComparing(appointment -> appointment.getTimeSlot().getStartTime())
+                .thenComparingInt(Appointment::getId));
+        return booked;
+    }
+
     // Find the earliest appointment still awaiting arrival on the given day.
     public Appointment findAppointment(Patient patient, LocalDate date) {
         for (Appointment appointment : findActiveAppointments(patient)) {
