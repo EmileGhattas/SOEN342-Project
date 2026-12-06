@@ -10,6 +10,8 @@ Appointment Tracking System — Java CLI.
 >
 > **Nada Ouriachi**			(id: 40317294)			*aka. @nadaouriachi*
 
+See [Contributions.md](Contributions.md) for what each member worked on.
+
 ## Run
 
 Requires JDK 11+. From the repository root:
